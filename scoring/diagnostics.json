@@ -15,43 +15,43 @@
           "num_parameters": 113124.0,
           "trainable_parameters": 113124.0,
           "trainable_parameter_fraction": 1.0,
-          "router_entropy": 0.07676191627979279,
-          "router_effective_components": 1.0797849665651191,
-          "router_load_min": 7.869759429013357e-05,
-          "router_load_max": 0.981907069683075,
-          "active_components": 4.0
+          "weight_entropy": 0.07676191627979279,
+          "effective_inference_units": 1.0797849665651191,
+          "unit_load_min": 7.869759429013357e-05,
+          "unit_load_max": 0.981907069683075,
+          "active_inference_units": 4.0
         }
       }
     },
-    "component_pruning": {
+    "reduced_budget_inference": {
       "results": {
-        "fdp_all_components": {
+        "fdp_full_budget": {
           "trajectory_rmse": 0.4137522280216217,
           "success_rate": 86.19047619047619,
           "num_parameters": 113124.0,
           "trainable_parameters": 113124.0,
           "trainable_parameter_fraction": 1.0,
-          "router_entropy": 0.07676191627979279,
-          "router_effective_components": 1.0797849665651191,
-          "router_load_min": 7.869759429013357e-05,
-          "router_load_max": 0.981907069683075,
-          "active_components": 4.0
+          "weight_entropy": 0.07676191627979279,
+          "effective_inference_units": 1.0797849665651191,
+          "unit_load_min": 7.869759429013357e-05,
+          "unit_load_max": 0.981907069683075,
+          "active_inference_units": 4.0
         },
-        "fdp_top2": {
+        "fdp_reduced_budget": {
           "trajectory_rmse": 0.41925036907196045,
           "success_rate": 85.95238095238096,
           "num_parameters": 113124.0,
           "trainable_parameters": 113124.0,
           "trainable_parameter_fraction": 1.0,
-          "active_components": 2.0,
-          "router_entropy": 0.06521468609571457,
-          "router_effective_components": 1.0673881531831477,
-          "router_load_min": 0.0,
-          "router_load_max": 0.983879029750824
+          "active_inference_units": 2.0,
+          "weight_entropy": 0.06521468609571457,
+          "effective_inference_units": 1.0673881531831477,
+          "unit_load_min": 0.0,
+          "unit_load_max": 0.983879029750824
         }
       }
     },
-    "new_module_adaptation": {
+    "limited_update_adaptation": {
       "results": {
         "dp_zero_shot": {
           "trajectory_rmse": 0.5910519957542419,
@@ -60,17 +60,17 @@
           "trainable_parameters": 66912.0,
           "trainable_parameter_fraction": 1.0
         },
-        "fdp_new_module": {
+        "fdp_limited_update": {
           "trajectory_rmse": 0.4880671799182892,
           "success_rate": 76.42857142857142,
           "num_parameters": 141093.0,
           "trainable_parameters": 29605.0,
           "trainable_parameter_fraction": 0.20982614304040598,
-          "router_entropy": 1.3618698120117188,
-          "router_effective_components": 3.903485266007514,
-          "router_load_min": 0.043127305805683136,
-          "router_load_max": 0.4033719599246979,
-          "active_components": 5.0
+          "weight_entropy": 1.3618698120117188,
+          "effective_inference_units": 3.903485266007514,
+          "unit_load_min": 0.043127305805683136,
+          "unit_load_max": 0.4033719599246979,
+          "active_inference_units": 5.0
         }
       }
     }

@@ -2,4 +2,4 @@ action: done
 gpus: 0
 test: false
 milestone: secondary_claims
-notes: "Continuation audit passed; validate.py --compare succeeds and secondary_claims remains the completed milestone."
+notes: "Final verification passed; method-neutral score contract validated at secondary_claims."

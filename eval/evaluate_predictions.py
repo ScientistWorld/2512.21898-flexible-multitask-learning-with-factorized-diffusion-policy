@@ -14,23 +14,23 @@ SCORE_METRICS = {
         "dp": ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std"),
         "fdp": ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std"),
     },
-    "component_pruning": {
-        "fdp_all_components": (
+    "reduced_budget_inference": {
+        "fdp_full_budget": (
             "success_rate",
             "trajectory_rmse",
             "worst_task_success_rate",
             "task_success_std",
-            "active_components",
+            "active_inference_units",
         ),
-        "fdp_top2": (
+        "fdp_reduced_budget": (
             "success_rate",
             "trajectory_rmse",
             "worst_task_success_rate",
             "task_success_std",
-            "active_components",
+            "active_inference_units",
         ),
     },
-    "new_module_adaptation": {
+    "limited_update_adaptation": {
         "dp_zero_shot": (
             "success_rate",
             "trajectory_rmse",
@@ -38,7 +38,7 @@ SCORE_METRICS = {
             "task_success_std",
             "trainable_parameter_fraction",
         ),
-        "fdp_new_module": (
+        "fdp_limited_update": (
             "success_rate",
             "trajectory_rmse",
             "worst_task_success_rate",
@@ -127,15 +127,15 @@ def score_file(path: str | Path, tolerance: float = 0.62) -> dict[str, float]:
         out["trainable_parameter_fraction"] = out["trainable_parameters"] / out["num_parameters"]
     top_k = payload.get("metadata", {}).get("top_k")
     if top_k is not None:
-        out["active_components"] = float(top_k)
-    weights = payload.get("router_weights")
+        out["active_inference_units"] = float(top_k)
+    weights = payload.get("inference_unit_weights", payload.get("router_weights"))
     if weights is not None:
         w = np.asarray(weights, dtype=np.float32)
-        out["router_entropy"] = float(np.mean(-np.sum(w * np.log(np.clip(w, 1e-8, 1.0)), axis=1)))
-        out["router_effective_components"] = float(np.exp(out["router_entropy"]))
-        out["router_load_min"] = float(np.min(np.mean(w, axis=0)))
-        out["router_load_max"] = float(np.max(np.mean(w, axis=0)))
-        out.setdefault("active_components", float(w.shape[1]))
+        out["weight_entropy"] = float(np.mean(-np.sum(w * np.log(np.clip(w, 1e-8, 1.0)), axis=1)))
+        out["effective_inference_units"] = float(np.exp(out["weight_entropy"]))
+        out["unit_load_min"] = float(np.min(np.mean(w, axis=0)))
+        out["unit_load_max"] = float(np.max(np.mean(w, axis=0)))
+        out.setdefault("active_inference_units", float(w.shape[1]))
     return out
 
 
@@ -145,9 +145,9 @@ def _strict_scores(experiment: str, results: dict[str, dict[str, float]]) -> dic
         allowed = SCORE_METRICS.get(experiment, {}).get(method)
         if allowed is None and experiment == "multitask_learning":
             allowed = ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std")
-        elif allowed is None and experiment == "component_pruning":
-            allowed = ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std", "active_components")
-        elif allowed is None and experiment == "new_module_adaptation":
+        elif allowed is None and experiment == "reduced_budget_inference":
+            allowed = ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std", "active_inference_units")
+        elif allowed is None and experiment == "limited_update_adaptation":
             allowed = (
                 "success_rate",
                 "trajectory_rmse",
@@ -193,15 +193,15 @@ def main() -> None:
             continue
         multitask_path = candidate.path / "predictions_multitask.json"
         if multitask_path.exists():
-            name = "fdp_all_components" if candidate.name == "fdp" else f"{candidate.name}_all_components"
+            name = "fdp_full_budget" if candidate.name == "fdp" else f"{candidate.name}_full_budget"
             topk[name] = score_file(multitask_path)
         top2_path = candidate.path / "predictions_top2.json"
         if top2_path.exists():
-            name = "fdp_top2" if candidate.name == "fdp" else f"{candidate.name}_top2"
+            name = "fdp_reduced_budget" if candidate.name == "fdp" else f"{candidate.name}_reduced_budget"
             topk[name] = score_file(top2_path)
     if topk:
-        diagnostics["experiments"]["component_pruning"] = {"results": topk}
-        scores["experiments"]["component_pruning"] = {"results": _strict_scores("component_pruning", topk)}
+        diagnostics["experiments"]["reduced_budget_inference"] = {"results": topk}
+        scores["experiments"]["reduced_budget_inference"] = {"results": _strict_scores("reduced_budget_inference", topk)}
 
     adapt = {}
     for candidate in candidates:
@@ -211,13 +211,13 @@ def main() -> None:
         if candidate.name == "dp":
             name = "dp_zero_shot"
         elif candidate.name == "fdp":
-            name = "fdp_new_module"
+            name = "fdp_limited_update"
         else:
-            name = f"{candidate.name}_adaptation"
+            name = f"{candidate.name}_limited_update"
         adapt[name] = score_file(path)
     if adapt:
-        diagnostics["experiments"]["new_module_adaptation"] = {"results": adapt}
-        scores["experiments"]["new_module_adaptation"] = {"results": _strict_scores("new_module_adaptation", adapt)}
+        diagnostics["experiments"]["limited_update_adaptation"] = {"results": adapt}
+        scores["experiments"]["limited_update_adaptation"] = {"results": _strict_scores("limited_update_adaptation", adapt)}
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)

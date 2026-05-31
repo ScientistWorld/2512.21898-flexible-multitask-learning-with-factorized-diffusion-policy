@@ -17,13 +17,13 @@ SCORE_METRICS = {
         "dp": ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std"),
         "fdp": ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std"),
     },
-    "component_pruning": {
-        "fdp_all_components": ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std", "active_components"),
-        "fdp_top2": ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std", "active_components"),
+    "reduced_budget_inference": {
+        "fdp_full_budget": ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std", "active_inference_units"),
+        "fdp_reduced_budget": ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std", "active_inference_units"),
     },
-    "new_module_adaptation": {
+    "limited_update_adaptation": {
         "dp_zero_shot": ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std", "trainable_parameter_fraction"),
-        "fdp_new_module": ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std", "trainable_parameter_fraction"),
+        "fdp_limited_update": ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std", "trainable_parameter_fraction"),
     },
 }
 
@@ -100,7 +100,7 @@ def _slice_payload(payload: dict) -> dict:
     mask = _slice_mask(np.asarray(task_id) if task_id is not None else None, n)
 
     sliced = dict(payload)
-    for key in ("pred", "target", "task_id", "router_weights"):
+    for key in ("pred", "target", "task_id", "inference_unit_weights", "router_weights"):
         value = payload.get(key)
         if value is None:
             sliced[key] = value
@@ -150,15 +150,15 @@ def score_file(path: str | Path, tolerance: float = TOLERANCE) -> dict[str, floa
         out["trainable_parameter_fraction"] = out["trainable_parameters"] / out["num_parameters"]
     top_k = payload.get("metadata", {}).get("top_k")
     if top_k is not None:
-        out["active_components"] = float(top_k)
-    weights = payload.get("router_weights")
+        out["active_inference_units"] = float(top_k)
+    weights = payload.get("inference_unit_weights", payload.get("router_weights"))
     if weights is not None:
         w = np.asarray(weights, dtype=np.float32)
-        out["router_entropy"] = float(np.mean(-np.sum(w * np.log(np.clip(w, 1e-8, 1.0)), axis=1)))
-        out["router_effective_components"] = float(np.exp(out["router_entropy"]))
-        out["router_load_min"] = float(np.min(np.mean(w, axis=0)))
-        out["router_load_max"] = float(np.max(np.mean(w, axis=0)))
-        out.setdefault("active_components", float(w.shape[1]))
+        out["weight_entropy"] = float(np.mean(-np.sum(w * np.log(np.clip(w, 1e-8, 1.0)), axis=1)))
+        out["effective_inference_units"] = float(np.exp(out["weight_entropy"]))
+        out["unit_load_min"] = float(np.min(np.mean(w, axis=0)))
+        out["unit_load_max"] = float(np.max(np.mean(w, axis=0)))
+        out.setdefault("active_inference_units", float(w.shape[1]))
     return out
 
 
@@ -168,9 +168,9 @@ def _allowed_metrics(experiment: str, method: str) -> tuple[str, ...]:
         return direct
     if experiment == "multitask_learning":
         return ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std")
-    if experiment == "component_pruning":
-        return ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std", "active_components")
-    if experiment == "new_module_adaptation":
+    if experiment == "reduced_budget_inference":
+        return ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std", "active_inference_units")
+    if experiment == "limited_update_adaptation":
         return ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std", "trainable_parameter_fraction")
     return ()
 
@@ -208,23 +208,23 @@ def evaluate(candidates: list[Candidate]) -> tuple[dict, dict]:
             if candidate.name == "dp":
                 adaptation_name = "dp_zero_shot"
             elif candidate.name == "fdp":
-                adaptation_name = "fdp_new_module"
+                adaptation_name = "fdp_limited_update"
             else:
-                adaptation_name = f"{candidate.name}_adaptation"
+                adaptation_name = f"{candidate.name}_limited_update"
             adaptation[adaptation_name] = score_file(adaptation_path)
 
         if candidate.family == "fdp":
             if multitask_path.exists():
-                all_name = "fdp_all_components" if candidate.name == "fdp" else f"{candidate.name}_all_components"
+                all_name = "fdp_full_budget" if candidate.name == "fdp" else f"{candidate.name}_full_budget"
                 pruning[all_name] = score_file(multitask_path)
             top2_path = candidate.path / "predictions_top2.json"
             if top2_path.exists():
-                top2_name = "fdp_top2" if candidate.name == "fdp" else f"{candidate.name}_top2"
+                top2_name = "fdp_reduced_budget" if candidate.name == "fdp" else f"{candidate.name}_reduced_budget"
                 pruning[top2_name] = score_file(top2_path)
 
     _add_experiment(scores, diagnostics, "multitask_learning", multitask)
-    _add_experiment(scores, diagnostics, "component_pruning", pruning)
-    _add_experiment(scores, diagnostics, "new_module_adaptation", adaptation)
+    _add_experiment(scores, diagnostics, "reduced_budget_inference", pruning)
+    _add_experiment(scores, diagnostics, "limited_update_adaptation", adaptation)
     return scores, diagnostics
 
 

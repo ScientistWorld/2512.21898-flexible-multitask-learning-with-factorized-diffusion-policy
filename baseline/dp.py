@@ -89,7 +89,7 @@ def save_predictions(model: DiffusionPolicy, data_path: str | Path, out_path: st
         "pred": pred.cpu().numpy().tolist(),
         "target": raw["actions"].tolist(),
         "task_id": raw["task_id"].tolist(),
-        "router_weights": None,
+        "inference_unit_weights": None,
         "metadata": {
             "num_parameters": sum(p.numel() for p in model.parameters()),
             "trainable_parameters": sum(p.numel() for p in model.parameters() if p.requires_grad),

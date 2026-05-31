@@ -16,25 +16,25 @@
         }
       }
     },
-    "component_pruning": {
+    "reduced_budget_inference": {
       "results": {
-        "fdp_all_components": {
+        "fdp_full_budget": {
           "success_rate": 86.19047619047619,
           "trajectory_rmse": 0.41375223336346695,
           "worst_task_success_rate": 55.714285714285715,
           "task_success_std": 14.206127514453614,
-          "active_components": 4.0
+          "active_inference_units": 4.0
         },
-        "fdp_top2": {
+        "fdp_reduced_budget": {
           "success_rate": 85.95238095238095,
           "trajectory_rmse": 0.41925037900365125,
           "worst_task_success_rate": 55.714285714285715,
           "task_success_std": 14.07986613521192,
-          "active_components": 2.0
+          "active_inference_units": 2.0
         }
       }
     },
-    "new_module_adaptation": {
+    "limited_update_adaptation": {
       "results": {
         "dp_zero_shot": {
           "success_rate": 59.285714285714285,
@@ -43,7 +43,7 @@
           "task_success_std": 17.85714285714286,
           "trainable_parameter_fraction": 1.0
         },
-        "fdp_new_module": {
+        "fdp_limited_update": {
           "success_rate": 76.42857142857143,
           "trajectory_rmse": 0.48806722315394385,
           "worst_task_success_rate": 64.28571428571429,

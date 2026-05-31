@@ -15,7 +15,7 @@ and the fraction of parameters trainable during adaptation.
 The three scored experiments are:
 
 - `multitask_learning`: base multitask imitation performance.
-- `component_pruning`: whether a reduced inference budget retains useful
+- `reduced_budget_inference`: whether a reduced inference budget retains useful
   performance.
-- `new_module_adaptation`: limited-data shifted-task adaptation with restricted
+- `limited_update_adaptation`: limited-data shifted-task adaptation with restricted
   parameter updates.

@@ -164,7 +164,7 @@ def save_predictions(model, data_path: str | Path, out_path: str | Path, *, seed
         "pred": pred.cpu().numpy().tolist(),
         "target": raw["actions"].tolist(),
         "task_id": raw["task_id"].tolist(),
-        "router_weights": weights.cpu().numpy().tolist() if weights is not None else None,
+        "inference_unit_weights": weights.cpu().numpy().tolist() if weights is not None else None,
         "metadata": {
             "num_parameters": sum(p.numel() for p in model.parameters()),
             "trainable_parameters": sum(p.numel() for p in model.parameters() if p.requires_grad),

@@ -3,7 +3,7 @@
 ## What Works
 
 - Paper analysis and briefing files are filled in.
-- `method/` implements the paper's FDP computation: multiple diffusion denoisers, observation-conditioned router, weighted score aggregation during DDPM training and sampling, top-k component sampling, and new-module adaptation with frozen old components.
+- `method/` implements the paper's FDP computation: multiple diffusion denoisers, observation-conditioned router, weighted score aggregation during DDPM training and sampling, top-k component sampling, and limited-update adaptation with frozen old components.
 - `baseline/` implements a monolithic Diffusion Policy baseline.
 - `eval/` scores saved prediction artifacts and does not import from `method/`.
 - `python validate.py` passes before the first submitted job.
@@ -20,14 +20,13 @@ The validated reproduced scores are in `scoring/scores.json`; additional
 diagnostics are in `scoring/diagnostics.json`.
 
 - Multitask synthetic success: DP 85.71%, FDP 86.19%.
-- Top-k reconstruction: all components 86.19%, top-2 components 85.95%.
-- New-module adaptation: DP zero-shot 59.29%, FDP new module 76.43% while
+- Reduced-budget inference: full budget 86.19%, reduced budget 85.95%.
+- Limited-update adaptation: DP zero-shot 59.29%, FDP limited-update 76.43% while
   training 20.98% of parameters.
 
 These results establish `secondary_claims` on the procedural substitute
-benchmark: the core multitask/adaptation claims hold, and the top-2 partial
-reconstruction claim now preserves performance while using fewer active
-components.
+benchmark: the core multitask/adaptation claims hold, and reduced-budget
+inference preserves performance while using fewer active inference units.
 
 ## Remaining
 

@@ -1,24 +1,40 @@
 # Verification Report
 
 ## Initial Assessment
-The workspace started at `secondary_claims` with a working FDP reproduction, artifact-based evaluators, train/test scoring slices, and validated reproduced scores. The claimed milestone is justified: the paper-specific computation runs end-to-end on a procedural multitask imitation benchmark and covers multitask learning, reduced-budget inference, and limited-update adaptation.
+The workspace started at `secondary_claims` with a working reproduction, saved
+score artifacts, method-agnostic data generation, artifact-based evaluators, and
+train/test scoring slices. The claimed milestone is justified: the implemented
+paper method has been run and scored on multitask learning, reduced-budget
+inference, and limited-update adaptation.
 
 ## Issues Found
-- **Minor**: Method-agnostic documentation used paper-specific wording around routed components and new modules.
-- **Minor**: `scripts/evaluate.sh` used an evaluator that only inspected the default DP/FDP checkpoint directories instead of discovering arbitrary future methods.
-- **Minor**: Tracked `jobs/` logs and raw `trajectory/` files were generated workflow artifacts, not reusable gym assets.
-- **Minor**: The adaptation reference baseline used a paper number from a nearby setting without explaining that the exact zero-shot row was not reported.
-- **Cosmetic / system-managed**: `README.md` and `manifest.json` appear as busy character-device mounts in this environment and remain dirty in `git status`; they are system files outside the committed gym logic.
+- **Minor**: Some gym-facing experiment and metric names used paper-specific
+  implementation wording. This was a leakage risk for from-scratch mode even
+  though the underlying evaluation was artifact-based.
+- **Cosmetic / system-managed**: `README.md`, `manifest.json`, and deleted
+  `trajectory/*` entries remain dirty in `git status`. They are pre-existing
+  workflow/system artifacts, so I did not modify or revert them.
 
 ## Fixes Applied
-- Rewrote method-agnostic evaluation, experiment, target, constraint, and direction wording to describe the problem and score contract without exposing implementation details.
-- Made `eval/evaluate_predictions.py` discover method output directories under `checkpoints/`, matching the reusable train/test evaluator pattern.
-- Removed tracked job logs and trajectory raw logs, and added `jobs/` to `.gitignore`.
-- Added explicit context to the adaptation experiment description in `reference.json`.
-- Verified with Python byte-compilation checks and `python validate.py --compare`.
+- Renamed scored experiment surfaces from implementation-specific labels to
+  method-neutral names: `reduced_budget_inference` and
+  `limited_update_adaptation`.
+- Renamed the scored inference-budget metric to `active_inference_units`.
+- Updated `briefing/evaluation.md`, scoring docs, `reference.json`,
+  `scores*.json`, diagnostics, and reusable evaluators to use the neutral
+  scoring contract.
+- Updated saved prediction schemas for future reproduced artifacts to use the
+  neutral optional field `inference_unit_weights`, while keeping evaluator
+  compatibility with older local artifacts.
+- Verified `python validate.py --compare` and Python byte-compilation of the
+  method, baseline, data, and evaluator modules.
 
 ## Final Judgment
-The workspace is ready to serve as a research gym in improve mode and usable in from-scratch mode through the method-agnostic data/eval/problem files. The main limitation is that the robot benchmarks are represented by a procedural substitute, and the baseline is already strong on the multitask success threshold, so future work should treat adaptation and balance metrics as especially important.
+The workspace is ready to serve as a research gym in improve mode and usable in
+from-scratch mode through the method-agnostic problem, data, evaluation, and
+scoring guidance. The score contract measures the scientific quantities directly
+rather than closeness to paper numbers, and it includes both benefit metrics and
+resource/update constraints.
 
 - Milestone: secondary_claims
 - Ready for gym use: yes

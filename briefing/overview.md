@@ -9,4 +9,4 @@ adaptation by adding modules.
 This workspace implements the core FDP computation on a small procedural
 continuous-control benchmark, together with a monolithic Diffusion Policy
 baseline, artifact-only evaluation, and scoring targets for multitask learning,
-component pruning, and new-module adaptation.
+reduced-budget inference, and limited-update adaptation.

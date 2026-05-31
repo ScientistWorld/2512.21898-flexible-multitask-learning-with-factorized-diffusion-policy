@@ -10,11 +10,11 @@
 
 ### [2026-05-31 13:55] - core_claim
 - Submitted and completed a managed job that trained DP and FDP on the procedural multitask imitation benchmark.
-- FDP exceeded DP on multitask success and new-module adaptation while training only a subset of parameters during adaptation.
+- FDP exceeded DP on multitask success and limited-update adaptation while training only a subset of parameters during adaptation.
 
 ### [2026-05-31 13:58] - secondary_claims
-- Added and validated component-pruning evaluation with top-2 routed components.
-- Final reproduced scores cover multitask learning, reduced active-component inference, and new-module adaptation.
+- Added and validated reduced-budget inference evaluation.
+- Final reproduced scores cover multitask learning, reduced-budget inference, and limited-update adaptation.
 - `python validate.py --compare` passes with the final score artifacts.
 
 ### [2026-05-31 14:02] - core_claim_plus
@@ -24,7 +24,7 @@
 
 ### [2026-05-31 14:05] - secondary_claims
 - Fresh CPU test job `a4a22e28-498` ran `scripts/reproduce.sh` end to end and exited successfully.
-- Regenerated scores support multitask learning, top-2 component pruning, and new-module adaptation.
+- Regenerated scores support multitask learning, reduced-budget inference, and limited-update adaptation.
 - `python validate.py --compare` passed inside the managed container after regeneration.
 
 ### [2026-05-31 14:24] - secondary_claims
@@ -38,6 +38,11 @@
 ### [2026-05-31 14:34] - secondary_claims
 - Re-read the paper summary and sub-agent extraction against the implementation.
 - Confirmed `python validate.py --compare` still passes and the managed-container-only NumPy dependency is already declared in `environment/setup.sh`.
+- Left the workspace at the completed `secondary_claims` milestone.
+
+### [2026-05-31 14:40] - secondary_claims
+- Final verifier pass renamed method-specific score surfaces to method-neutral experiment and metric names.
+- Confirmed `python validate.py --compare`, Python byte-compilation, and method-agnostic documentation leak checks pass.
 - Left the workspace at the completed `secondary_claims` milestone.
 
 ## Stop Justification
