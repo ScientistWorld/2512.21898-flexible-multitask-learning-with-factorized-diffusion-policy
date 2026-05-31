@@ -35,5 +35,10 @@
 - Completed final verification of folder structure, method-agnostic documentation, scoring contract, and reusable evaluator behavior.
 - Applied cleanup for generated logs and clarified documentation without changing the validated milestone.
 
+### [2026-05-31 14:34] - secondary_claims
+- Re-read the paper summary and sub-agent extraction against the implementation.
+- Confirmed `python validate.py --compare` still passes and the managed-container-only NumPy dependency is already declared in `environment/setup.sh`.
+- Left the workspace at the completed `secondary_claims` milestone.
+
 ## Stop Justification
 - Completed at milestone `secondary_claims`.

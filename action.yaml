@@ -2,4 +2,4 @@ action: done
 gpus: 0
 test: false
 milestone: secondary_claims
-notes: "Final verification passed; documentation and evaluator cleanup applied, with synthetic-data limitation documented."
+notes: "Continuation audit passed; validate.py --compare succeeds and secondary_claims remains the completed milestone."

@@ -54,6 +54,12 @@ components.
   declared trajectory-quality and per-task balance metrics in addition to the
   primary success and constraint metrics. A CPU validation job is being
   submitted to regenerate these through the in-container evaluator.
+- Final continuation audit on 2026-05-31 14:34 confirmed that
+  `python validate.py --compare` passes, the paper extraction matches the
+  implemented FDP computation, and no further productive work is required for
+  the current `secondary_claims` milestone. Direct local calls to
+  `scripts/evaluate*.sh` still require the managed container because the
+  login-node Python environment does not include NumPy.
 
 ## Deviations from Paper
 
