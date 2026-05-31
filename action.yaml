@@ -1,8 +1,8 @@
 # IMPORTANT: Once you set action to 'submit' or 'done', STOP immediately.
 # Do NOT sleep, poll, or wait for jobs. The system reads this file
 # only after your turn ends. Sleeping blocks the entire pipeline.
-action: done
-gpus: 0
-test: true
-milestone: core_claim
-notes: "Validated FDP reproduction on the procedural multitask benchmark. FDP beats DP on multitask success and new-module adaptation with a lower trainable-parameter fraction; validate.py --compare passes. Component-pruning secondary claim remains weaker than the paper."
+action: pending
+gpus: 1
+test: false
+milestone: method_runs
+notes: ""
