@@ -6,18 +6,18 @@
           "success_rate": 84.04761904761905
         },
         "fdp": {
-          "success_rate": 85.95238095238096
+          "success_rate": 87.85714285714286
         }
       }
     },
     "component_pruning": {
       "results": {
         "fdp_all_components": {
-          "success_rate": 85.95238095238096,
+          "success_rate": 87.85714285714286,
           "active_components": 4.0
         },
         "fdp_top2": {
-          "success_rate": 39.76190476190476,
+          "success_rate": 87.85714285714286,
           "active_components": 2.0
         }
       }
@@ -29,7 +29,7 @@
           "trainable_parameter_fraction": 1.0
         },
         "fdp_new_module": {
-          "success_rate": 73.57142857142858,
+          "success_rate": 72.14285714285714,
           "trainable_parameter_fraction": 0.20982614304040598
         }
       }
