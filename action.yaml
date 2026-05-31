@@ -1,5 +1,5 @@
-action: submit
+action: done
 gpus: 0
 test: false
 milestone: secondary_claims
-notes: "Resubmit split scoring after fixing evaluator CLI to accept the documented checkpoint-root argument."
+notes: "Alternating-within-task split; 28 train metrics and 28 test metrics populated; train/test primary gaps 0.0-4.29pp with RMSE/task-balance differences; no nulls or paper-agreement metrics."
