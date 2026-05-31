@@ -8,25 +8,26 @@
 - `eval/` scores saved prediction artifacts and does not import from `method/`.
 - `python validate.py` passes before the first submitted job.
 - Audit on 2026-05-31 confirmed that the implementation is recognizable as the paper's FDP algorithm rather than a generic output regressor.
+- `python validate.py --compare` passes with reproduced score artifacts.
 
 ## Results
 
-The first CPU job produced real artifacts but failed final validation because
-diagnostic metrics were written into `scores.json`.
+The validated reproduced scores are in `scoring/scores.json`; additional
+diagnostics are in `scoring/diagnostics.json`.
 
 - Multitask synthetic success: DP 84.05%, FDP 85.95%.
 - Top-k reconstruction: all components 85.95%, top-2 components 39.76%.
 - New-module adaptation: DP zero-shot 59.29%, FDP new module 73.57% while
   training 20.98% of parameters.
 
-These results establish `method_runs`. The adaptation result supports the core
-claim, but the validation fix must run before claiming `core_claim`.
+These results establish `core_claim` on the procedural substitute benchmark.
+The component-pruning result is weaker than the paper's reported retention, so
+that secondary claim remains incomplete.
 
 ## Remaining
 
-- Run the patched evaluator to produce a valid `scoring/scores.json`.
-- If validation passes, promote to `core_claim`; otherwise fix the next issue and resubmit.
-- Improve the component-pruning result if budget allows.
+- Improve the component-pruning result if continuing beyond `core_claim`.
+- Scale the benchmark closer to the original robot suites if simulator setup and data acquisition become available.
 
 ## Issues
 
@@ -36,6 +37,8 @@ claim, but the validation fix must run before claiming `core_claim`.
 - `validate.py --compare` rejects score files with metrics absent from
   `reference.json`; the evaluator now writes only declared metrics to
   `scores.json` and moves diagnostics to `scoring/diagnostics.json`.
+- The top-2 reconstruction run drops more than in the paper, likely due to weak
+  component specialization in this compact MLP reproduction.
 
 ## Deviations from Paper
 

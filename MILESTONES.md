@@ -1,6 +1,6 @@
 # Reproduction Milestones
 
-**Current: method_runs**
+**Current: core_claim**
 
 ## Progress Log
 
@@ -13,5 +13,10 @@
 - CPU job trained the monolithic DP baseline, FDP, top-2 FDP reconstruction, and new-module FDP adaptation on the procedural benchmark.
 - The paper's actual FDP computation executed end-to-end and wrote prediction artifacts.
 - Validation failed only because `scores.json` contained extra diagnostic metrics not declared in `reference.json`; evaluator has been patched to keep diagnostics in `scoring/diagnostics.json`.
+
+### [2026-05-31 14:00] - core_claim
+- Patched evaluator rerun completed successfully and `python validate.py --compare` passed.
+- FDP outperformed monolithic DP on the multitask procedural benchmark.
+- FDP new-module adaptation outperformed the DP zero-shot baseline while training a much smaller parameter fraction, supporting the paper's central modular adaptation claim.
 
 ## Stop Justification
