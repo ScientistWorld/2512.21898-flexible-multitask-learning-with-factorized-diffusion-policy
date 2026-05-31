@@ -1,8 +1,8 @@
 # IMPORTANT: Once you set action to 'submit' or 'done', STOP immediately.
 # Do NOT sleep, poll, or wait for jobs. The system reads this file
 # only after your turn ends. Sleeping blocks the entire pipeline.
-action: submit
+action: done
 gpus: 0
-test: true
-milestone: core_claim_plus
-notes: "Verify fresh scripts/reproduce.sh after fixing the FDP entropy coefficient default to match the validated score artifacts."
+test: false
+milestone: secondary_claims
+notes: "Fresh job a4a22e28-498 verified scripts/reproduce.sh end to end and validate.py --compare passed. Reproduction restored to secondary_claims."

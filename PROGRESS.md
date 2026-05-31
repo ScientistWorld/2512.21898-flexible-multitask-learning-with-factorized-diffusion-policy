@@ -15,9 +15,9 @@
 The validated reproduced scores are in `scoring/scores.json`; additional
 diagnostics are in `scoring/diagnostics.json`.
 
-- Multitask synthetic success: DP 84.05%, FDP 87.86%.
-- Top-k reconstruction: all components 87.86%, top-2 components 87.86%.
-- New-module adaptation: DP zero-shot 59.29%, FDP new module 72.14% while
+- Multitask synthetic success: DP 85.71%, FDP 86.19%.
+- Top-k reconstruction: all components 86.19%, top-2 components 85.95%.
+- New-module adaptation: DP zero-shot 59.29%, FDP new module 76.43% while
   training 20.98% of parameters.
 
 These results establish `secondary_claims` on the procedural substitute
@@ -43,7 +43,9 @@ components.
 - Continuation audit found that `scripts/reproduce.sh` did not pass the selected
   entropy coefficient and therefore would not regenerate the checked-in score
   artifacts from scratch. The script and trainer defaults now use `0.03`; a
-  fresh end-to-end job is pending.
+  fresh end-to-end job passed.
+- Fresh job `a4a22e28-498` verified `scripts/reproduce.sh` and
+  `python validate.py --compare` in the managed container.
 
 ## Deviations from Paper
 
