@@ -20,3 +20,4 @@
 - FDP new-module adaptation outperformed the DP zero-shot baseline while training a much smaller parameter fraction, supporting the paper's central modular adaptation claim.
 
 ## Stop Justification
+- Completed at milestone `core_claim`.
