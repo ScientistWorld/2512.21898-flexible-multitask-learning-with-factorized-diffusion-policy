@@ -1,9 +1,5 @@
-# This iteration writes files only — do NOT submit compute jobs.
-# Once you set action to 'done', STOP immediately.
-# Do NOT sleep, poll, or wait. The system reads this file
-# only after your turn ends.
-action: done
+action: submit
 gpus: 0
 test: false
 milestone: secondary_claims
-notes: "Improvements: added per-task robustness metrics to train/test scoring and completed metric metadata in reference.json. Notes: see DESIGN_NOTES.md for checks and runtime concerns."
+notes: "Run split train/test evaluators against existing final checkpoint artifacts and write scoring/scores_{train,test}.json."
