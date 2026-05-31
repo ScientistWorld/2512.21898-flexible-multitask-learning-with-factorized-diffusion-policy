@@ -50,23 +50,25 @@ freeze old components, and train the new component plus router on new-task data.
 
 # Evaluation Protocol
 
-Evaluation is artifact-based. Training scripts write prediction JSON files with
-predicted trajectories, target trajectories, task ids, and optional routing
-metadata. `scripts/evaluate.sh` reads those artifacts and writes
-`scoring/scores.json`; it does not import or rerun code from `method/`.
+Evaluation is artifact-based. A submitted method writes prediction JSON files
+with predicted trajectories, target trajectories, task ids, and optional
+metadata about its inference budget. `scripts/evaluate.sh` reads those
+artifacts and writes `scoring/scores.json`; it does not import or rerun code
+from `method/`.
 
 The primary metric is success rate: the percentage of evaluation trajectories
 whose root-mean-square trajectory error is below the benchmark tolerance.
-Trajectory RMSE is reported as a diagnostic. Constraint metrics include the
-number of active components for the pruning experiment and the fraction of
-parameters trainable during adaptation.
+Trajectory RMSE is also scored to discourage threshold-only tuning. Constraint
+metrics measure inference-budget compactness for the reduced-budget experiment
+and the fraction of parameters trainable during adaptation.
 
 The three scored experiments are:
 
 - `multitask_learning`: base multitask imitation performance.
-- `component_pruning`: whether using only the top two routed components retains
-  useful performance while reducing active components.
-- `new_module_adaptation`: limited-data shifted-task adaptation.
+- `component_pruning`: whether a reduced inference budget retains useful
+  performance.
+- `new_module_adaptation`: limited-data shifted-task adaptation with restricted
+  parameter updates.
 
 ---
 
@@ -308,6 +310,46 @@ The three scored experiments are:
 - Fresh CPU test job `a4a22e28-498` ran `scripts/reproduce.sh` end to end and exited successfully.
 - Regenerated scores support multitask learning, top-2 component pruning, and new-module adaptation.
 - `python validate.py --compare` passed inside the managed container after regeneration.
+
+</details>
+
+### Iteration 8: gpt-5.5 (verifier)
+- **Milestone**: `secondary_claims` | **Status**: done
+- **Working time**: 10m | **GPU**: 0.0h
+
+<details>
+<summary>Progress Log</summary>
+
+### [2026-05-31 13:22] - method_runs
+- Implemented the paper's core FDP computation: multiple diffusion denoisers, observation-conditioned router weights, DDPM noise prediction loss on the weighted score sum, and iterative weighted-score sampling.
+- Added a monolithic Diffusion Policy baseline and artifact-only evaluator.
+
+### [2026-05-31 13:55] - core_claim
+- Submitted and completed a managed job that trained DP and FDP on the procedural multitask imitation benchmark.
+- FDP exceeded DP on multitask success and new-module adaptation while training only a subset of parameters during adaptation.
+
+### [2026-05-31 13:58] - secondary_claims
+- Added and validated component-pruning evaluation with top-2 routed components.
+- Final reproduced scores cover multitask learning, reduced active-component inference, and new-module adaptation.
+- `python validate.py --compare` passes with the final score artifacts.
+
+### [2026-05-31 14:02] - core_claim_plus
+- Continuation audit reset the active milestone to `core_claim_plus`.
+- Found and fixed a reproducibility issue where `scripts/reproduce.sh` did not pass the entropy coefficient used for the final validated FDP artifacts.
+- Submitted a fresh reproduction job to verify the fixed end-to-end script before restoring `secondary_claims`.
+
+### [2026-05-31 14:05] - secondary_claims
+- Fresh CPU test job `a4a22e28-498` ran `scripts/reproduce.sh` end to end and exited successfully.
+- Regenerated scores support multitask learning, top-2 component pruning, and new-module adaptation.
+- `python validate.py --compare` passed inside the managed container after regeneration.
+
+### [2026-05-31 14:24] - secondary_claims
+- Audited the reusable score contract and expanded `scoring/scores.json` to include declared trajectory RMSE, worst-task success, and task-balance metrics.
+- Prepared a CPU validation submission to regenerate scores through `scripts/evaluate.sh` and run `python validate.py --compare` in the managed container.
+
+### [2026-05-31 14:31] - secondary_claims
+- Completed final verification of folder structure, method-agnostic documentation, scoring contract, and reusable evaluator behavior.
+- Applied cleanup for generated logs and clarified documentation without changing the validated milestone.
 
 </details>
 
