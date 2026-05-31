@@ -3,21 +3,21 @@
     "multitask_learning": {
       "results": {
         "dp": {
-          "success_rate": 84.04761904761905
+          "success_rate": 85.71428571428571
         },
         "fdp": {
-          "success_rate": 87.85714285714286
+          "success_rate": 86.19047619047619
         }
       }
     },
     "component_pruning": {
       "results": {
         "fdp_all_components": {
-          "success_rate": 87.85714285714286,
+          "success_rate": 86.19047619047619,
           "active_components": 4.0
         },
         "fdp_top2": {
-          "success_rate": 87.85714285714286,
+          "success_rate": 85.95238095238096,
           "active_components": 2.0
         }
       }
@@ -29,7 +29,7 @@
           "trainable_parameter_fraction": 1.0
         },
         "fdp_new_module": {
-          "success_rate": 72.14285714285714,
+          "success_rate": 76.42857142857142,
           "trainable_parameter_fraction": 0.20982614304040598
         }
       }
