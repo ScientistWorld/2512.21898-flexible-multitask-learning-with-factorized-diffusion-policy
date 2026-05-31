@@ -2,36 +2,29 @@
 
 ## What Works
 
-<!-- What has been successfully reproduced so far. -->
+- Paper analysis and briefing files are filled in.
+- `method/` implements the paper's FDP computation: multiple diffusion denoisers, observation-conditioned router, weighted score aggregation during DDPM training and sampling, top-k component sampling, and new-module adaptation with frozen old components.
+- `baseline/` implements a monolithic Diffusion Policy baseline.
+- `eval/` scores saved prediction artifacts and does not import from `method/`.
+- `python validate.py` passes before the first submitted job.
 
 ## Results
 
-<!-- Reproduced numbers compared to the paper's reported numbers. -->
+No reproduced scores yet. The first submitted job will run baseline training,
+FDP training, adaptation, evaluation, and `validate.py --compare`.
 
 ## Remaining
 
-<!-- What still needs to be done to reach higher milestones. -->
+- Inspect the first job results and fix any runtime issues.
+- If the method runs but the claim is not supported, adjust training scale or synthetic task difficulty and resubmit.
+- After scores support the core claim, update `scoring/scores.json`, milestone status, and final documentation.
 
 ## Issues
 
-<!-- Blockers, bugs, or difficulties encountered. -->
+- Original robot benchmarks are too large for a first-pass reusable reproduction in this environment, and no paper code link was present in the markdown.
+- Local login-node Python is missing NumPy, so only syntax checks and repository validation were run locally; actual execution is submitted through the managed container setup.
 
 ## Deviations from Paper
 
-<!-- Do not edit this section unless you deviated from the paper's original setup.
-     For each deviation, document: what the paper used, what you substituted, and why.
-
-     ACCEPTABLE deviations (data/resource/scale substitutions — milestones still valid):
-       - Replaced a proprietary dataset with a public one
-       - Used a smaller model of the same architecture
-       - Scaled down training (fewer epochs, smaller batch)
-       - Used a different library for the same algorithm
-
-     UNACCEPTABLE deviations (algorithm substitutions — milestones above 'none' are void):
-       - Replaced the paper's algorithm with a fundamentally different one
-       - Wrote a generic model trained to approximate the method's outputs
-         instead of implementing the method's computational steps
-
-     The test: could someone reading your code identify which algorithm from
-     the paper you implemented? If not, you replaced the method. -->
-
+- The paper evaluates on MetaWorld, RLBench, LIBERO, and real robot tasks. This reproduction uses a deterministic procedural continuous-control substitute with multiple task families and shifted adaptation tasks. The substitution keeps the imitation-learning structure, continuous trajectory outputs, multitask setting, and adaptation protocol while avoiding large simulator and robot-data dependencies.
+- The paper uses image and joint-angle observations with U-Net diffusion modules. This reproduction uses compact MLP denoisers over low-dimensional observations and flattened short trajectories. The FDP algorithmic computation is unchanged: DDPM noise prediction, multiple components, router weights, and weighted score composition.

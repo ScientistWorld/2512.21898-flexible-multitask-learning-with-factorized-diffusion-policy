@@ -1,0 +1,42 @@
+{
+  "experiments": {
+    "multitask_learning": {
+      "description": "Multitask policy success, corresponding to Table I averages.",
+      "weight": 0.45,
+      "primary_metric": "success_rate",
+      "metrics": {
+        "success_rate": {"higher_is_better": true, "coefficient": 1.0}
+      },
+      "results": {
+        "dp": {"type": "baseline", "success_rate": 45.6},
+        "fdp": {"type": "proposed", "success_rate": 63.9}
+      }
+    },
+    "component_pruning": {
+      "description": "Partial reconstruction with top-2 active components, corresponding to Table VI.",
+      "weight": 0.25,
+      "primary_metric": "success_rate",
+      "metrics": {
+        "success_rate": {"higher_is_better": true, "coefficient": 1.0},
+        "active_components": {"higher_is_better": false, "coefficient": -0.25}
+      },
+      "results": {
+        "fdp_all_components": {"type": "proposed", "success_rate": 63.9, "active_components": 4.0},
+        "fdp_top2": {"type": "proposed", "success_rate": 51.8, "active_components": 2.0}
+      }
+    },
+    "new_module_adaptation": {
+      "description": "New task adaptation by adding a module, corresponding to Table II RLBench + New Module averages.",
+      "weight": 0.3,
+      "primary_metric": "success_rate",
+      "metrics": {
+        "success_rate": {"higher_is_better": true, "coefficient": 1.0},
+        "trainable_parameter_fraction": {"higher_is_better": false, "coefficient": -0.2}
+      },
+      "results": {
+        "dp_zero_shot": {"type": "baseline", "success_rate": 45.6, "trainable_parameter_fraction": 1.0},
+        "fdp_new_module": {"type": "proposed", "success_rate": 79.8, "trainable_parameter_fraction": 0.27}
+      }
+    }
+  }
+}

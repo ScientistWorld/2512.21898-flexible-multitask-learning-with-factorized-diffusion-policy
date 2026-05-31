@@ -1,15 +1,19 @@
-# Evaluation
+# Evaluation Protocol
 
-How success is measured. Describe only the metrics, targets, and evaluation procedure — do NOT describe the paper's method or how they achieved these results. Think of this as a general evaluation protocal for other scientists trying to solve the same problem, where they should not see this paper's solution.
+Evaluation is artifact-based. Training scripts write prediction JSON files with
+predicted trajectories, target trajectories, task ids, and optional routing
+metadata. `scripts/evaluate.sh` reads those artifacts and writes
+`scoring/scores.json`; it does not import or rerun code from `method/`.
 
-## Metrics
+The primary metric is success rate: the percentage of evaluation trajectories
+whose root-mean-square trajectory error is below the benchmark tolerance.
+Trajectory RMSE is reported as a diagnostic. Constraint metrics include the
+number of active components for the pruning experiment and the fraction of
+parameters trainable during adaptation.
 
-<!-- What metrics are used? How are they computed? What does higher/lower mean? -->
+The three scored experiments are:
 
-## Baselines and Targets
-
-<!-- What performance levels exist as reference points? Include the paper's reported numbers as targets, and any standard baselines. A scientist agent should know what "good" looks like. -->
-
-## Evaluation Protocol
-
-<!-- How should evaluation be run? What data split, what conditions? Any important details about how to compare fairly (e.g., fixed seeds, specific test sets, averaging over runs). -->
+- `multitask_learning`: base multitask imitation performance.
+- `component_pruning`: whether using only the top two routed components retains
+  useful performance while reducing active components.
+- `new_module_adaptation`: limited-data shifted-task adaptation.

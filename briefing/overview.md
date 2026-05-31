@@ -1,14 +1,12 @@
 # Overview
 
-- **Paper ID:** <!-- e.g. 1706.03762 -->
-- **Title:** <!-- e.g. Attention Is All You Need -->
-- **Domain:** <!-- e.g. Computer Vision / Object Detection -->
-- **TL;DR:** <!-- One sentence: what this paper does and why it matters -->
+Flexible Multitask Learning with Factorized Diffusion Policy proposes a modular
+diffusion policy for multitask robot imitation learning. Instead of one
+monolithic denoiser, FDP composes several specialized denoisers with soft
+router weights, which improves multitask learning and supports efficient
+adaptation by adding modules.
 
-## Short Summary
-
-<!-- 3-5 sentences covering the problem, approach, and main findings -->
-
-## Key Results
-
-<!-- 2-3 bullet points: main findings or numbers in bullet points -->
+This workspace implements the core FDP computation on a small procedural
+continuous-control benchmark, together with a monolithic Diffusion Policy
+baseline, artifact-only evaluation, and scoring targets for multitask learning,
+component pruning, and new-module adaptation.
