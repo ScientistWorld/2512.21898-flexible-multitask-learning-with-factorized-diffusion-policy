@@ -1,5 +1,5 @@
-action: done
+action: submit
 gpus: 0
-test: false
+test: true
 milestone: secondary_claims
-notes: "Made download and entrypoint scripts resolve paths from the repo root; no external artifacts or shared paths required."
+notes: "CPU validation: regenerate base/train/test scores from saved artifacts after expanding the score contract, then run python validate.py --compare."
