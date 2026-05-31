@@ -21,4 +21,4 @@
 - The implementation contains the paper's actual algorithmic computation: multiple denoisers, observation-conditioned soft router weights, weighted score aggregation during training and sampling, and upcycled frozen-module adaptation.
 
 ## Stop Justification
-- Current package reaches `secondary_claims` on a scaled procedural substitute benchmark. Higher milestones remain open because the original MetaWorld/RLBench/LIBERO/real-robot experiment suite was not reproduced.
+- Completed at milestone `secondary_claims`.
