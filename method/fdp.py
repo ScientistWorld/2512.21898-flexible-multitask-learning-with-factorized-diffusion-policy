@@ -53,10 +53,19 @@ class Router(nn.Module):
 
 
 class FactorizedDiffusionPolicy(nn.Module):
-    def __init__(self, obs_dim: int, action_dim: int, steps: int = 20, components: int = 4, hidden: int = 96):
+    def __init__(
+        self,
+        obs_dim: int,
+        action_dim: int,
+        steps: int = 20,
+        components: int = 4,
+        hidden: int = 96,
+        entropy_coeff: float = 0.002,
+    ):
         super().__init__()
         self.steps = steps
         self.components = components
+        self.entropy_coeff = entropy_coeff
         self.denoisers = nn.ModuleList([Denoiser(obs_dim, action_dim, steps, hidden) for _ in range(components)])
         self.router = Router(obs_dim, components, hidden)
 
@@ -85,7 +94,7 @@ class FactorizedDiffusionPolicy(nn.Module):
         loss = torch.mean((pred - noise) ** 2)
         # Small entropy penalty encourages specialization while all components still receive gradients.
         entropy = -(weights * torch.log(weights.clamp_min(1e-8))).sum(dim=-1).mean()
-        return loss + 0.002 * entropy, weights
+        return loss + self.entropy_coeff * entropy, weights
 
     @torch.no_grad()
     def sample(self, obs: torch.Tensor, seed: int = 0, top_k: int | None = None) -> tuple[torch.Tensor, torch.Tensor]:

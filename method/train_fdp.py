@@ -21,6 +21,7 @@ def main() -> None:
     parser.add_argument("--components", type=int, default=4)
     parser.add_argument("--steps", type=int, default=20)
     parser.add_argument("--hidden", type=int, default=96)
+    parser.add_argument("--entropy-coeff", type=float, default=0.002)
     parser.add_argument("--seed", type=int, default=7)
     args = parser.parse_args()
 
@@ -30,7 +31,14 @@ def main() -> None:
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
 
-    model = FactorizedDiffusionPolicy(OBS_DIM, FLAT_ACTION_DIM, args.steps, args.components, args.hidden)
+    model = FactorizedDiffusionPolicy(
+        OBS_DIM,
+        FLAT_ACTION_DIM,
+        args.steps,
+        args.components,
+        args.hidden,
+        entropy_coeff=args.entropy_coeff,
+    )
     history = train_model(
         model,
         Path(args.data_dir) / "train.npz",
@@ -43,7 +51,14 @@ def main() -> None:
     save_predictions(model, Path(args.data_dir) / "test.npz", out / "predictions_multitask.json", seed=args.seed, device=device)
     save_predictions(model, Path(args.data_dir) / "test.npz", out / "predictions_top2.json", seed=args.seed, device=device, top_k=2)
 
-    adapted = FactorizedDiffusionPolicy(OBS_DIM, FLAT_ACTION_DIM, args.steps, args.components + 1, args.hidden)
+    adapted = FactorizedDiffusionPolicy(
+        OBS_DIM,
+        FLAT_ACTION_DIM,
+        args.steps,
+        args.components + 1,
+        args.hidden,
+        entropy_coeff=args.entropy_coeff,
+    )
     with torch.no_grad():
         for i in range(args.components):
             adapted.denoisers[i].load_state_dict(model.denoisers[i].state_dict())
