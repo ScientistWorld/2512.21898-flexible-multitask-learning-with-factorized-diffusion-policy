@@ -9,6 +9,10 @@
 - `python validate.py` passes before the first submitted job.
 - Audit on 2026-05-31 confirmed that the implementation is recognizable as the paper's FDP algorithm rather than a generic output regressor.
 - `python validate.py --compare` passes with reproduced score artifacts.
+- The paper website links to the official implementation at
+  `https://github.com/Chaoqi-LIU/fdp`; this reproduction keeps a compact
+  standalone FDP implementation in `method/` rather than vendoring the full
+  upstream robotics stack.
 
 ## Results
 
@@ -46,6 +50,10 @@ components.
   fresh end-to-end job passed.
 - Fresh job `a4a22e28-498` verified `scripts/reproduce.sh` and
   `python validate.py --compare` in the managed container.
+- On continuation audit, `scoring/scores.json` was expanded to include the
+  declared trajectory-quality and per-task balance metrics in addition to the
+  primary success and constraint metrics. A CPU validation job is being
+  submitted to regenerate these through the in-container evaluator.
 
 ## Deviations from Paper
 

@@ -27,5 +27,9 @@
 - Regenerated scores support multitask learning, top-2 component pruning, and new-module adaptation.
 - `python validate.py --compare` passed inside the managed container after regeneration.
 
+### [2026-05-31 14:24] - secondary_claims
+- Audited the reusable score contract and expanded `scoring/scores.json` to include declared trajectory RMSE, worst-task success, and task-balance metrics.
+- Prepared a CPU validation submission to regenerate scores through `scripts/evaluate.sh` and run `python validate.py --compare` in the managed container.
+
 ## Stop Justification
 - Completed at milestone `secondary_claims`.

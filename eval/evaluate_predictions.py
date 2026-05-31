@@ -9,16 +9,40 @@ import numpy as np
 
 SCORE_METRICS = {
     "multitask_learning": {
-        "dp": ("success_rate",),
-        "fdp": ("success_rate",),
+        "dp": ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std"),
+        "fdp": ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std"),
     },
     "component_pruning": {
-        "fdp_all_components": ("success_rate", "active_components"),
-        "fdp_top2": ("success_rate", "active_components"),
+        "fdp_all_components": (
+            "success_rate",
+            "trajectory_rmse",
+            "worst_task_success_rate",
+            "task_success_std",
+            "active_components",
+        ),
+        "fdp_top2": (
+            "success_rate",
+            "trajectory_rmse",
+            "worst_task_success_rate",
+            "task_success_std",
+            "active_components",
+        ),
     },
     "new_module_adaptation": {
-        "dp_zero_shot": ("success_rate", "trainable_parameter_fraction"),
-        "fdp_new_module": ("success_rate", "trainable_parameter_fraction"),
+        "dp_zero_shot": (
+            "success_rate",
+            "trajectory_rmse",
+            "worst_task_success_rate",
+            "task_success_std",
+            "trainable_parameter_fraction",
+        ),
+        "fdp_new_module": (
+            "success_rate",
+            "trajectory_rmse",
+            "worst_task_success_rate",
+            "task_success_std",
+            "trainable_parameter_fraction",
+        ),
     },
 }
 
@@ -29,10 +53,18 @@ def score_file(path: str | Path, tolerance: float = 0.62) -> dict[str, float]:
     target = np.asarray(payload["target"], dtype=np.float32)
     mse_per = np.mean((pred - target) ** 2, axis=1)
     traj_rmse = np.sqrt(mse_per)
-    success = np.mean(traj_rmse < tolerance)
+    success_mask = traj_rmse < tolerance
+    success = np.mean(success_mask)
+    task_ids = np.asarray(payload.get("task_id", []))
+    if task_ids.shape[0] == success_mask.shape[0]:
+        per_task_success = [float(np.mean(success_mask[task_ids == task])) for task in np.unique(task_ids)]
+    else:
+        per_task_success = [float(success)]
     out = {
         "trajectory_rmse": float(np.mean(traj_rmse)),
         "success_rate": float(100.0 * success),
+        "worst_task_success_rate": float(100.0 * min(per_task_success)),
+        "task_success_std": float(100.0 * np.std(per_task_success)),
         "num_parameters": float(payload.get("metadata", {}).get("num_parameters", 0)),
         "trainable_parameters": float(payload.get("metadata", {}).get("trainable_parameters", 0)),
     }

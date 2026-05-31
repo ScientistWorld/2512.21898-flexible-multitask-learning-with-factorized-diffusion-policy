@@ -3,10 +3,16 @@
     "multitask_learning": {
       "results": {
         "dp": {
-          "success_rate": 85.71428571428571
+          "success_rate": 85.71428571428571,
+          "trajectory_rmse": 0.4314613641733773,
+          "worst_task_success_rate": 62.857142857142854,
+          "task_success_std": 11.48794103029983
         },
         "fdp": {
-          "success_rate": 86.19047619047619
+          "success_rate": 86.19047619047619,
+          "trajectory_rmse": 0.41375223336346695,
+          "worst_task_success_rate": 55.714285714285715,
+          "task_success_std": 14.206127514453614
         }
       }
     },
@@ -14,10 +20,16 @@
       "results": {
         "fdp_all_components": {
           "success_rate": 86.19047619047619,
+          "trajectory_rmse": 0.41375223336346695,
+          "worst_task_success_rate": 55.714285714285715,
+          "task_success_std": 14.206127514453614,
           "active_components": 4.0
         },
         "fdp_top2": {
-          "success_rate": 85.95238095238096,
+          "success_rate": 85.95238095238095,
+          "trajectory_rmse": 0.41925037900365125,
+          "worst_task_success_rate": 55.714285714285715,
+          "task_success_std": 14.07986613521192,
           "active_components": 2.0
         }
       }
@@ -26,10 +38,16 @@
       "results": {
         "dp_zero_shot": {
           "success_rate": 59.285714285714285,
+          "trajectory_rmse": 0.5910519238914385,
+          "worst_task_success_rate": 41.42857142857143,
+          "task_success_std": 17.85714285714286,
           "trainable_parameter_fraction": 1.0
         },
         "fdp_new_module": {
-          "success_rate": 76.42857142857142,
+          "success_rate": 76.42857142857143,
+          "trajectory_rmse": 0.48806722315394385,
+          "worst_task_success_rate": 64.28571428571429,
+          "task_success_std": 12.142857142857139,
           "trainable_parameter_fraction": 0.20982614304040598
         }
       }
