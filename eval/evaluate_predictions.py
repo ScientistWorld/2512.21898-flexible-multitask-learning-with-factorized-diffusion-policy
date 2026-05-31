@@ -7,6 +7,22 @@ from pathlib import Path
 import numpy as np
 
 
+SCORE_METRICS = {
+    "multitask_learning": {
+        "dp": ("success_rate",),
+        "fdp": ("success_rate",),
+    },
+    "component_pruning": {
+        "fdp_all_components": ("success_rate", "active_components"),
+        "fdp_top2": ("success_rate", "active_components"),
+    },
+    "new_module_adaptation": {
+        "dp_zero_shot": ("success_rate", "trainable_parameter_fraction"),
+        "fdp_new_module": ("success_rate", "trainable_parameter_fraction"),
+    },
+}
+
+
 def score_file(path: str | Path, tolerance: float = 0.62) -> dict[str, float]:
     payload = json.loads(Path(path).read_text())
     pred = np.asarray(payload["pred"], dtype=np.float32)
@@ -36,16 +52,26 @@ def score_file(path: str | Path, tolerance: float = 0.62) -> dict[str, float]:
     return out
 
 
+def _strict_scores(experiment: str, results: dict[str, dict[str, float]]) -> dict[str, dict[str, float]]:
+    strict = {}
+    for method, values in results.items():
+        allowed = SCORE_METRICS.get(experiment, {}).get(method, ())
+        strict[method] = {metric: values[metric] for metric in allowed if metric in values}
+    return strict
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--fdp-dir", default="checkpoints/fdp")
     parser.add_argument("--dp-dir", default="checkpoints/dp")
     parser.add_argument("--out", default="scoring/scores.json")
+    parser.add_argument("--diagnostics-out", default="scoring/diagnostics.json")
     args = parser.parse_args()
 
     fdp = Path(args.fdp_dir)
     dp = Path(args.dp_dir)
     scores = {"experiments": {}}
+    diagnostics = {"experiments": {}}
 
     multitask = {}
     if (dp / "predictions_multitask.json").exists():
@@ -53,7 +79,8 @@ def main() -> None:
     if (fdp / "predictions_multitask.json").exists():
         multitask["fdp"] = score_file(fdp / "predictions_multitask.json")
     if multitask:
-        scores["experiments"]["multitask_learning"] = {"results": multitask}
+        diagnostics["experiments"]["multitask_learning"] = {"results": multitask}
+        scores["experiments"]["multitask_learning"] = {"results": _strict_scores("multitask_learning", multitask)}
 
     topk = {}
     if (fdp / "predictions_multitask.json").exists():
@@ -61,7 +88,8 @@ def main() -> None:
     if (fdp / "predictions_top2.json").exists():
         topk["fdp_top2"] = score_file(fdp / "predictions_top2.json")
     if topk:
-        scores["experiments"]["component_pruning"] = {"results": topk}
+        diagnostics["experiments"]["component_pruning"] = {"results": topk}
+        scores["experiments"]["component_pruning"] = {"results": _strict_scores("component_pruning", topk)}
 
     adapt = {}
     if (dp / "predictions_adaptation.json").exists():
@@ -69,11 +97,15 @@ def main() -> None:
     if (fdp / "predictions_adaptation.json").exists():
         adapt["fdp_new_module"] = score_file(fdp / "predictions_adaptation.json")
     if adapt:
-        scores["experiments"]["new_module_adaptation"] = {"results": adapt}
+        diagnostics["experiments"]["new_module_adaptation"] = {"results": adapt}
+        scores["experiments"]["new_module_adaptation"] = {"results": _strict_scores("new_module_adaptation", adapt)}
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(scores, indent=2))
+    diagnostics_out = Path(args.diagnostics_out)
+    diagnostics_out.parent.mkdir(parents=True, exist_ok=True)
+    diagnostics_out.write_text(json.dumps(diagnostics, indent=2))
     print(json.dumps(scores, indent=2))
 
 

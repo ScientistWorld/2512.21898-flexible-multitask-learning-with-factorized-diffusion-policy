@@ -4,5 +4,5 @@
 action: submit
 gpus: 0
 test: true
-milestone: none
-notes: "Continuation audit found no result artifacts. CPU smoke job will install dependencies, train DP and FDP on the procedural benchmark, run adaptation, evaluate saved artifacts, and compare scores."
+milestone: method_runs
+notes: "Evaluation-only rerun. Existing job artifacts prove FDP runs; patched evaluator now writes only reference-declared metrics to scores.json and diagnostics separately, then validate.py --compare should pass."

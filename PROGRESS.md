@@ -11,21 +11,31 @@
 
 ## Results
 
-No reproduced scores yet. No checkpoint or score artifacts were present at the
-start of this continuation, so the next submitted job will run baseline
-training, FDP training, adaptation, evaluation, and `validate.py --compare`.
+The first CPU job produced real artifacts but failed final validation because
+diagnostic metrics were written into `scores.json`.
+
+- Multitask synthetic success: DP 84.05%, FDP 85.95%.
+- Top-k reconstruction: all components 85.95%, top-2 components 39.76%.
+- New-module adaptation: DP zero-shot 59.29%, FDP new module 73.57% while
+  training 20.98% of parameters.
+
+These results establish `method_runs`. The adaptation result supports the core
+claim, but the validation fix must run before claiming `core_claim`.
 
 ## Remaining
 
-- Inspect the first job results and fix any runtime issues.
-- If the method runs but the claim is not supported, adjust training scale or synthetic task difficulty and resubmit.
-- After scores support the core claim, update `scoring/scores.json`, milestone status, and final documentation.
+- Run the patched evaluator to produce a valid `scoring/scores.json`.
+- If validation passes, promote to `core_claim`; otherwise fix the next issue and resubmit.
+- Improve the component-pruning result if budget allows.
 
 ## Issues
 
 - Original robot benchmarks are too large for a first-pass reusable reproduction in this environment, and no paper code link was present in the markdown.
 - Local login-node Python is missing NumPy, so only syntax checks and repository validation were run locally; actual execution is submitted through the managed container setup.
 - No prior job logs or score artifacts were found during the continuation audit, so the current milestone remains `none` until a submitted job completes successfully.
+- `validate.py --compare` rejects score files with metrics absent from
+  `reference.json`; the evaluator now writes only declared metrics to
+  `scores.json` and moves diagnostics to `scoring/diagnostics.json`.
 
 ## Deviations from Paper
 
