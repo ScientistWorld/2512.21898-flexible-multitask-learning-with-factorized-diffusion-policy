@@ -6,12 +6,11 @@ imitation benchmark with several task families and behavior modes. The purpose
 is to measure overall task success in the paper's central multitask setting.
 
 ## component_pruning
-Tests whether reducing the number of active policy components preserves a useful
-amount of task success. This captures the paper's claim that modular structure
-can be partially reconstructed for lower component usage without collapsing
-performance.
+Tests whether a method can preserve useful task success under a smaller
+inference budget. This prevents the benchmark from rewarding accuracy gains
+that require substantially more active computation at evaluation time.
 
 ## new_module_adaptation
 Tests whether a policy can adapt to shifted tasks with limited additional data
-while updating only a subset of its parameters. This evaluates the paper's
-adaptation claim rather than only the base multitask benefit.
+while updating only a subset of its parameters. This evaluates adaptation
+quality rather than only base multitask performance.

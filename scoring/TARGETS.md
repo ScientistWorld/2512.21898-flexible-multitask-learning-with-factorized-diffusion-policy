@@ -7,8 +7,8 @@ benchmark.
 - **Run**: `bash scripts/reproduce.sh`, then `bash scripts/evaluate.sh`
 
 ## Constraint: component_pruning
-Tests whether the policy retains useful performance when the number of active
-components is reduced at inference.
+Tests whether the policy retains useful performance when the active inference
+budget is reduced.
 - **Metrics**: `success_rate` (higher is better), `active_components` (lower is better)
 - **Run**: `bash scripts/reproduce.sh`, then `bash scripts/evaluate.sh`
 

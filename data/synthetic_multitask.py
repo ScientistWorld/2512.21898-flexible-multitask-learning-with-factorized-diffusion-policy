@@ -1,4 +1,4 @@
-"""Procedural multitask imitation data for the FDP reproduction.
+"""Procedural multitask imitation data for the benchmark.
 
 The paper evaluates on robotic manipulation suites that are not practical to
 ship in this benchmark. This module defines a deterministic, nontrivial

@@ -7,10 +7,10 @@ add external demonstrations, online robot datasets, or extra generated splits
 when reporting benchmark scores.
 
 ## Model Scale
-Keep the action horizon, observation format, diffusion step count, and component
-budget comparable to this environment. Improving results by increasing the
-number of diffusion components beyond the benchmark setting or by using a much
-larger hidden width is resource scaling, not a methodological improvement.
+Keep the action horizon, observation format, generation-step budget, and active
+inference budget comparable to this environment. Improving results by scaling
+the model or evaluation-time compute substantially beyond the benchmark setting
+is resource scaling, not a methodological improvement.
 
 ## Evaluation
 Report scores only through `scripts/evaluate.sh` using saved prediction
@@ -20,6 +20,6 @@ evaluation artifacts.
 ## Compliance Checklist
 - [ ] Uses the provided procedural data splits only
 - [ ] Keeps the same observation and action format
-- [ ] Does not increase component count beyond the benchmark setting for scored runs
+- [ ] Does not increase model size or active inference budget beyond the benchmark setting for scored runs
 - [ ] Scores are produced by `scripts/evaluate.sh`
 - [ ] Evaluation artifacts contain held-out targets, not training examples

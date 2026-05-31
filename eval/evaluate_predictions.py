@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -47,6 +49,59 @@ SCORE_METRICS = {
 }
 
 
+@dataclass(frozen=True)
+class Candidate:
+    name: str
+    path: Path
+    family: str
+
+
+def _sanitize_name(raw: str) -> str:
+    name = re.sub(r"[^A-Za-z0-9]+", "_", raw).strip("_").lower()
+    if not name:
+        return "method"
+    if name[0].isdigit():
+        return f"method_{name}"
+    return name
+
+
+def _method_name(path: Path, root: Path, explicit_name: str | None = None) -> str:
+    if explicit_name:
+        return explicit_name
+    try:
+        return _sanitize_name(str(path.resolve().relative_to(root.resolve())))
+    except ValueError:
+        return _sanitize_name(path.name)
+
+
+def _has_predictions(path: Path) -> bool:
+    return any((path / name).exists() for name in ("predictions_multitask.json", "predictions_adaptation.json"))
+
+
+def discover_candidates(dp_dir: Path, fdp_dir: Path, checkpoints_root: Path) -> list[Candidate]:
+    candidates: dict[Path, Candidate] = {}
+
+    def add(path: Path, family: str, explicit_name: str | None = None) -> None:
+        if not path.exists() or not path.is_dir() or not _has_predictions(path):
+            return
+        resolved = path.resolve()
+        candidates[resolved] = Candidate(_method_name(path, checkpoints_root, explicit_name), path, family)
+
+    add(dp_dir, "dp", "dp")
+    add(fdp_dir, "fdp", "fdp")
+
+    if checkpoints_root.exists():
+        for path in sorted(p for p in checkpoints_root.iterdir() if p.is_dir()):
+            if path.resolve() in candidates:
+                continue
+            if not _has_predictions(path):
+                continue
+            family = "fdp" if (path / "predictions_top2.json").exists() else "dp"
+            add(path, family)
+
+    return list(candidates.values())
+
+
 def score_file(path: str | Path, tolerance: float = 0.62) -> dict[str, float]:
     payload = json.loads(Path(path).read_text())
     pred = np.asarray(payload["pred"], dtype=np.float32)
@@ -87,47 +142,79 @@ def score_file(path: str | Path, tolerance: float = 0.62) -> dict[str, float]:
 def _strict_scores(experiment: str, results: dict[str, dict[str, float]]) -> dict[str, dict[str, float]]:
     strict = {}
     for method, values in results.items():
-        allowed = SCORE_METRICS.get(experiment, {}).get(method, ())
+        allowed = SCORE_METRICS.get(experiment, {}).get(method)
+        if allowed is None and experiment == "multitask_learning":
+            allowed = ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std")
+        elif allowed is None and experiment == "component_pruning":
+            allowed = ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std", "active_components")
+        elif allowed is None and experiment == "new_module_adaptation":
+            allowed = (
+                "success_rate",
+                "trajectory_rmse",
+                "worst_task_success_rate",
+                "task_success_std",
+                "trainable_parameter_fraction",
+            )
+        elif allowed is None:
+            allowed = ()
         strict[method] = {metric: values[metric] for metric in allowed if metric in values}
     return strict
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--fdp-dir", default="checkpoints/fdp")
-    parser.add_argument("--dp-dir", default="checkpoints/dp")
+    parser.add_argument("checkpoints_root_positional", nargs="?")
+    parser.add_argument("--fdp-dir", default=None)
+    parser.add_argument("--dp-dir", default=None)
+    parser.add_argument("--checkpoints-root", default="checkpoints")
     parser.add_argument("--out", default="scoring/scores.json")
     parser.add_argument("--diagnostics-out", default="scoring/diagnostics.json")
     args = parser.parse_args()
 
-    fdp = Path(args.fdp_dir)
-    dp = Path(args.dp_dir)
+    checkpoints_root = Path(args.checkpoints_root_positional or args.checkpoints_root)
+    dp_dir = Path(args.dp_dir) if args.dp_dir else checkpoints_root / "dp"
+    fdp_dir = Path(args.fdp_dir) if args.fdp_dir else checkpoints_root / "fdp"
+    candidates = discover_candidates(dp_dir, fdp_dir, checkpoints_root)
     scores = {"experiments": {}}
     diagnostics = {"experiments": {}}
 
     multitask = {}
-    if (dp / "predictions_multitask.json").exists():
-        multitask["dp"] = score_file(dp / "predictions_multitask.json")
-    if (fdp / "predictions_multitask.json").exists():
-        multitask["fdp"] = score_file(fdp / "predictions_multitask.json")
+    for candidate in candidates:
+        path = candidate.path / "predictions_multitask.json"
+        if path.exists():
+            multitask[candidate.name] = score_file(path)
     if multitask:
         diagnostics["experiments"]["multitask_learning"] = {"results": multitask}
         scores["experiments"]["multitask_learning"] = {"results": _strict_scores("multitask_learning", multitask)}
 
     topk = {}
-    if (fdp / "predictions_multitask.json").exists():
-        topk["fdp_all_components"] = score_file(fdp / "predictions_multitask.json")
-    if (fdp / "predictions_top2.json").exists():
-        topk["fdp_top2"] = score_file(fdp / "predictions_top2.json")
+    for candidate in candidates:
+        if candidate.family != "fdp":
+            continue
+        multitask_path = candidate.path / "predictions_multitask.json"
+        if multitask_path.exists():
+            name = "fdp_all_components" if candidate.name == "fdp" else f"{candidate.name}_all_components"
+            topk[name] = score_file(multitask_path)
+        top2_path = candidate.path / "predictions_top2.json"
+        if top2_path.exists():
+            name = "fdp_top2" if candidate.name == "fdp" else f"{candidate.name}_top2"
+            topk[name] = score_file(top2_path)
     if topk:
         diagnostics["experiments"]["component_pruning"] = {"results": topk}
         scores["experiments"]["component_pruning"] = {"results": _strict_scores("component_pruning", topk)}
 
     adapt = {}
-    if (dp / "predictions_adaptation.json").exists():
-        adapt["dp_zero_shot"] = score_file(dp / "predictions_adaptation.json")
-    if (fdp / "predictions_adaptation.json").exists():
-        adapt["fdp_new_module"] = score_file(fdp / "predictions_adaptation.json")
+    for candidate in candidates:
+        path = candidate.path / "predictions_adaptation.json"
+        if not path.exists():
+            continue
+        if candidate.name == "dp":
+            name = "dp_zero_shot"
+        elif candidate.name == "fdp":
+            name = "fdp_new_module"
+        else:
+            name = f"{candidate.name}_adaptation"
+        adapt[name] = score_file(path)
     if adapt:
         diagnostics["experiments"]["new_module_adaptation"] = {"results": adapt}
         scores["experiments"]["new_module_adaptation"] = {"results": _strict_scores("new_module_adaptation", adapt)}

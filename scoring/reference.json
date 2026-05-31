@@ -32,7 +32,7 @@
       }
     },
     "component_pruning": {
-      "description": "Partial reconstruction with top-2 active components, corresponding to Table VI.",
+      "description": "Reduced-budget inference, corresponding to the paper's partial reconstruction analysis.",
       "weight": 0.25,
       "primary_metric": "success_rate",
       "metrics": {
@@ -68,7 +68,7 @@
       }
     },
     "new_module_adaptation": {
-      "description": "New task adaptation by adding a module, corresponding to Table II RLBench + New Module averages.",
+      "description": "Limited-update new-task adaptation, corresponding to Table II RLBench adaptation averages. The DP no-adaptation comparator uses the Table I RLBench DP multitask average because the paper does not report a DP zero-shot row for this exact setting.",
       "weight": 0.3,
       "primary_metric": "success_rate",
       "metrics": {
