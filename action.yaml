@@ -5,4 +5,4 @@ action: submit
 gpus: 0
 test: true
 milestone: none
-notes: "CPU smoke job: install dependencies, train DP and FDP on the procedural multitask imitation benchmark, run adaptation, evaluate artifacts, and compare scores."
+notes: "Continuation audit found no result artifacts. CPU smoke job will install dependencies, train DP and FDP on the procedural benchmark, run adaptation, evaluate saved artifacts, and compare scores."
