@@ -5,7 +5,12 @@
       "weight": 0.45,
       "primary_metric": "success_rate",
       "metrics": {
-        "success_rate": {"higher_is_better": true, "coefficient": 1.0}
+        "success_rate": {"higher_is_better": true, "coefficient": 1.0},
+        "trajectory_rmse": {
+          "higher_is_better": false,
+          "coefficient": -0.35,
+          "description": "Mean root-mean-square trajectory error; catches methods that tune only to the binary success threshold."
+        }
       },
       "results": {
         "dp": {"type": "baseline", "success_rate": 45.6},
@@ -18,6 +23,11 @@
       "primary_metric": "success_rate",
       "metrics": {
         "success_rate": {"higher_is_better": true, "coefficient": 1.0},
+        "trajectory_rmse": {
+          "higher_is_better": false,
+          "coefficient": -0.35,
+          "description": "Mean root-mean-square trajectory error under component pruning; rewards retained trajectory quality below the success threshold."
+        },
         "active_components": {"higher_is_better": false, "coefficient": -0.25}
       },
       "results": {
@@ -31,6 +41,11 @@
       "primary_metric": "success_rate",
       "metrics": {
         "success_rate": {"higher_is_better": true, "coefficient": 1.0},
+        "trajectory_rmse": {
+          "higher_is_better": false,
+          "coefficient": -0.35,
+          "description": "Mean root-mean-square trajectory error on shifted adaptation tasks; catches brittle threshold-only adaptation."
+        },
         "trainable_parameter_fraction": {"higher_is_better": false, "coefficient": -0.2}
       },
       "results": {
