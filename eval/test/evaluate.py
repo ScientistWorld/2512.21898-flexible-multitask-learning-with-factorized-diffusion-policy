@@ -279,15 +279,19 @@ def evaluate(candidates: list[Candidate]) -> tuple[dict, dict]:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--fdp-dir", default="checkpoints/fdp")
-    parser.add_argument("--dp-dir", default="checkpoints/dp")
+    parser.add_argument("checkpoints_root_positional", nargs="?")
+    parser.add_argument("--fdp-dir", default=None)
+    parser.add_argument("--dp-dir", default=None)
     parser.add_argument("--checkpoints-root", default="checkpoints")
     parser.add_argument("--train-scores", default="scoring/scores_train.json")
     parser.add_argument("--out", default="scoring/scores_test.json")
     parser.add_argument("--diagnostics-out", default="scoring/diagnostics_test.json")
     args = parser.parse_args()
 
-    candidates = discover_candidates(Path(args.dp_dir), Path(args.fdp_dir), Path(args.checkpoints_root))
+    checkpoints_root = Path(args.checkpoints_root_positional or args.checkpoints_root)
+    dp_dir = Path(args.dp_dir) if args.dp_dir else checkpoints_root / "dp"
+    fdp_dir = Path(args.fdp_dir) if args.fdp_dir else checkpoints_root / "fdp"
+    candidates = discover_candidates(dp_dir, fdp_dir, checkpoints_root)
     scores, diagnostics = evaluate(candidates)
     _filter_to_requested(scores, diagnostics, _requested_methods(Path(args.train_scores)))
 

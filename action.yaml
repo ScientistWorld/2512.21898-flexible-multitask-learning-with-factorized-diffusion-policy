@@ -2,4 +2,4 @@ action: submit
 gpus: 0
 test: false
 milestone: secondary_claims
-notes: "Run split train/test evaluators against existing final checkpoint artifacts and write scoring/scores_{train,test}.json."
+notes: "Resubmit split scoring after fixing evaluator CLI to accept the documented checkpoint-root argument."
