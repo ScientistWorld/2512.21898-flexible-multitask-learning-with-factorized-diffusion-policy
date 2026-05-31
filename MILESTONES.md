@@ -28,4 +28,4 @@
 - `python validate.py --compare` passed inside the managed container after regeneration.
 
 ## Stop Justification
-- Completed at milestone `secondary_claims` after fresh end-to-end verification.
+- Completed at milestone `secondary_claims`.
