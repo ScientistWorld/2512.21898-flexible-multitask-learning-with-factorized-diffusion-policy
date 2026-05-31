@@ -2,4 +2,4 @@ action: done
 gpus: 0
 test: false
 milestone: secondary_claims
-notes: "Alternating-within-task split; 28 train metrics and 28 test metrics populated; train/test primary gaps 0.0-4.29pp with RMSE/task-balance differences; no nulls or paper-agreement metrics."
+notes: "Made download and entrypoint scripts resolve paths from the repo root; no external artifacts or shared paths required."

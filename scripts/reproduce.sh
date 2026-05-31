@@ -1,7 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-cd /home/user
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
 
 python -m data.synthetic_multitask --out data/generated
 python -m baseline.dp --epochs "${DP_EPOCHS:-80}" --out-dir checkpoints/dp
