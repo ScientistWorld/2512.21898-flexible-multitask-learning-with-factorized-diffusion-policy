@@ -31,5 +31,9 @@
 - Audited the reusable score contract and expanded `scoring/scores.json` to include declared trajectory RMSE, worst-task success, and task-balance metrics.
 - Prepared a CPU validation submission to regenerate scores through `scripts/evaluate.sh` and run `python validate.py --compare` in the managed container.
 
+### [2026-05-31 14:31] - secondary_claims
+- Completed final verification of folder structure, method-agnostic documentation, scoring contract, and reusable evaluator behavior.
+- Applied cleanup for generated logs and clarified documentation without changing the validated milestone.
+
 ## Stop Justification
 - Completed at milestone `secondary_claims`.

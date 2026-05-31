@@ -1,5 +1,5 @@
-action: submit
+action: done
 gpus: 0
-test: true
+test: false
 milestone: secondary_claims
-notes: "CPU validation: regenerate base/train/test scores from saved artifacts after expanding the score contract, then run python validate.py --compare."
+notes: "Final verification passed; documentation and evaluator cleanup applied, with synthetic-data limitation documented."
