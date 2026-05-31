@@ -3,74 +3,34 @@
     "multitask_learning": {
       "results": {
         "dp": {
-          "trajectory_rmse": 0.4675323963165283,
-          "success_rate": 84.04761904761905,
-          "num_parameters": 66912.0,
-          "trainable_parameters": 66912.0,
-          "trainable_parameter_fraction": 1.0
+          "success_rate": 84.04761904761905
         },
         "fdp": {
-          "trajectory_rmse": 0.43011415004730225,
-          "success_rate": 85.95238095238096,
-          "num_parameters": 113124.0,
-          "trainable_parameters": 113124.0,
-          "trainable_parameter_fraction": 1.0,
-          "router_entropy": 1.3714619874954224,
-          "router_effective_components": 3.9411083367515953,
-          "router_load_min": 0.20105716586112976,
-          "router_load_max": 0.2877591848373413,
-          "active_components": 4.0
+          "success_rate": 85.95238095238096
         }
       }
     },
     "component_pruning": {
       "results": {
         "fdp_all_components": {
-          "trajectory_rmse": 0.43011415004730225,
           "success_rate": 85.95238095238096,
-          "num_parameters": 113124.0,
-          "trainable_parameters": 113124.0,
-          "trainable_parameter_fraction": 1.0,
-          "router_entropy": 1.3714619874954224,
-          "router_effective_components": 3.9411083367515953,
-          "router_load_min": 0.20105716586112976,
-          "router_load_max": 0.2877591848373413,
           "active_components": 4.0
         },
         "fdp_top2": {
-          "trajectory_rmse": 0.6960376501083374,
           "success_rate": 39.76190476190476,
-          "num_parameters": 113124.0,
-          "trainable_parameters": 113124.0,
-          "trainable_parameter_fraction": 1.0,
-          "active_components": 2.0,
-          "router_entropy": 0.6901518106460571,
-          "router_effective_components": 1.9940182234614556,
-          "router_load_min": 0.04399559274315834,
-          "router_load_max": 0.4325123131275177
+          "active_components": 2.0
         }
       }
     },
     "new_module_adaptation": {
       "results": {
         "dp_zero_shot": {
-          "trajectory_rmse": 0.6046964526176453,
           "success_rate": 59.285714285714285,
-          "num_parameters": 66912.0,
-          "trainable_parameters": 66912.0,
           "trainable_parameter_fraction": 1.0
         },
         "fdp_new_module": {
-          "trajectory_rmse": 0.4925309419631958,
           "success_rate": 73.57142857142858,
-          "num_parameters": 141093.0,
-          "trainable_parameters": 29605.0,
-          "trainable_parameter_fraction": 0.20982614304040598,
-          "router_entropy": 1.5681238174438477,
-          "router_effective_components": 4.797638498839583,
-          "router_load_min": 0.15047094225883484,
-          "router_load_max": 0.28363752365112305,
-          "active_components": 5.0
+          "trainable_parameter_fraction": 0.20982614304040598
         }
       }
     }
