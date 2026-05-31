@@ -33,7 +33,7 @@ that secondary claim remains incomplete.
 
 - Original robot benchmarks are too large for a first-pass reusable reproduction in this environment, and no paper code link was present in the markdown.
 - Local login-node Python is missing NumPy, so only syntax checks and repository validation were run locally; actual execution is submitted through the managed container setup.
-- No prior job logs or score artifacts were found during the continuation audit, so the current milestone remains `none` until a submitted job completes successfully.
+- Continuation audit found complete score artifacts, and `python validate.py --compare` passes locally. The current milestone is `core_claim`.
 - `validate.py --compare` rejects score files with metrics absent from
   `reference.json`; the evaluator now writes only declared metrics to
   `scores.json` and moves diagnostics to `scoring/diagnostics.json`.
