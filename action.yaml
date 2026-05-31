@@ -1,8 +1,8 @@
 # IMPORTANT: Once you set action to 'submit' or 'done', STOP immediately.
 # Do NOT sleep, poll, or wait for jobs. The system reads this file
 # only after your turn ends. Sleeping blocks the entire pipeline.
-action: done
+action: submit
 gpus: 0
-test: false
-milestone: secondary_claims
-notes: "Completed FDP reproduction on the packaged procedural benchmark. Final artifacts validate multitask learning, top-2 component pruning, and new-module adaptation."
+test: true
+milestone: core_claim_plus
+notes: "Verify fresh scripts/reproduce.sh after fixing the FDP entropy coefficient default to match the validated score artifacts."

@@ -21,7 +21,7 @@ def main() -> None:
     parser.add_argument("--components", type=int, default=4)
     parser.add_argument("--steps", type=int, default=20)
     parser.add_argument("--hidden", type=int, default=96)
-    parser.add_argument("--entropy-coeff", type=float, default=0.002)
+    parser.add_argument("--entropy-coeff", type=float, default=0.03)
     parser.add_argument("--seed", type=int, default=7)
     args = parser.parse_args()
 

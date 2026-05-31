@@ -1,6 +1,6 @@
 # Reproduction Milestones
 
-**Current: secondary_claims**
+**Current: core_claim_plus**
 
 ## Progress Log
 
@@ -17,5 +17,10 @@
 - Final reproduced scores cover multitask learning, reduced active-component inference, and new-module adaptation.
 - `python validate.py --compare` passes with the final score artifacts.
 
+### [2026-05-31 14:15] - core_claim_plus
+- Continuation audit reset the active milestone to `core_claim_plus`.
+- Found and fixed a reproducibility issue where `scripts/reproduce.sh` did not pass the entropy coefficient used for the final validated FDP artifacts.
+- Submitted a fresh reproduction job to verify the fixed end-to-end script before restoring `secondary_claims`.
+
 ## Stop Justification
-- Completed at milestone `secondary_claims`.
+- Pending fresh end-to-end verification after continuation audit.

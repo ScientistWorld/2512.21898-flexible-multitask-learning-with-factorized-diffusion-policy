@@ -60,7 +60,7 @@ class FactorizedDiffusionPolicy(nn.Module):
         steps: int = 20,
         components: int = 4,
         hidden: int = 96,
-        entropy_coeff: float = 0.002,
+        entropy_coeff: float = 0.03,
     ):
         super().__init__()
         self.steps = steps

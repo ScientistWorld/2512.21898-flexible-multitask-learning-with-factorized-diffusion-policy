@@ -40,6 +40,10 @@ components.
 - A router entropy coefficient sweep fixed weak top-2 reconstruction. The
   selected coefficient (`0.03`) makes the router nearly single-component on the
   base multitask split, so top-2 preserves the all-component score.
+- Continuation audit found that `scripts/reproduce.sh` did not pass the selected
+  entropy coefficient and therefore would not regenerate the checked-in score
+  artifacts from scratch. The script and trainer defaults now use `0.03`; a
+  fresh end-to-end job is pending.
 
 ## Deviations from Paper
 
