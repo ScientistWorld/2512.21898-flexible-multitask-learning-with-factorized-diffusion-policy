@@ -1,19 +1,26 @@
 # Evaluation Targets
 
+Every number is produced by the evaluator from trajectories that the
+submitted predict entry point returns on generated inputs, and from the
+checkpoint files. See `briefing/evaluation.md`.
+
 ## Primary: multitask_learning
-Tests whether one policy can learn a diverse multitask continuous-control
-benchmark.
-- **Metric**: `success_rate` (higher is better)
-- **Run**: `bash scripts/reproduce.sh`, then `bash scripts/evaluate.sh`
+One policy trained on the 8 pretraining tasks (paper Table I).
+- **Benefit**: `success_rate` (higher), `worst_task_success_rate` (higher), `nearest_mode_rmse` (lower)
+- **Constraint (hard)**: multitask checkpoint ≤ 1,600,000 tensor elements, and trained on the
+  pretraining tasks only (≤ 20% success on the adaptation tasks before adaptation)
+- **Run**: `bash scripts/reproduce.sh`, then `bash scripts/evaluate_train.sh` (dev) / `bash scripts/evaluate_test.sh` (hidden)
 
-## Constraint: reduced_budget_inference
-Tests whether the policy retains useful performance when the active inference
-budget is reduced.
-- **Metrics**: `success_rate` (higher is better), `active_inference_units` (lower is better)
-- **Run**: `bash scripts/reproduce.sh`, then `bash scripts/evaluate.sh`
+## Primary: task_adaptation
+Adapt to 4 new tasks from 80 demonstrations each, plus a 5-per-task replay buffer
+(paper Table II "+ New Module" vs "Full Parameter"; Table VIII retention).
+- **Benefit**: `new_task_success_rate` (higher), `new_task_nearest_mode_rmse` (lower)
+- **Constraint metrics**: `retained_success_rate` (higher: no forgetting of the pretraining tasks),
+  `updated_parameter_fraction` (lower: limited updates, measured from the two checkpoints)
+- **Constraint (hard)**: adapted checkpoint ≤ 2,000,000 tensor elements
+- **Run**: as above
 
-## Constraint: limited_update_adaptation
-Tests whether shifted tasks can be learned while training only a limited
-fraction of parameters.
-- **Metrics**: `success_rate` (higher is better), `trainable_parameter_fraction` (lower is better)
-- **Run**: `bash scripts/reproduce.sh`, then `bash scripts/evaluate.sh`
+## Not scored
+The paper's partial reconstruction (top-2 components, Table VI) is not a scored
+target. Its constraint, active inference compute, cannot be verified from a
+method's outputs. `method/predict.py --top-k` still implements it.

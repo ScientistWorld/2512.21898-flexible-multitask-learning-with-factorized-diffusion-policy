@@ -1,16 +1,26 @@
 # Experiment Overview
 
+Both experiments are scored on hidden inputs generated at test time. A
+trajectory counts as a success when it is within tolerance of *any* valid
+behaviour mode for its observation. Collapsing to one valid mode is fine.
+Averaging modes, ignoring the scene features, or retrieving the nearest
+stored demonstration is not.
+
 ## multitask_learning
-Tests whether the reproduced system succeeds on a multitask continuous-control
-imitation benchmark with several task families and behavior modes. The purpose
-is to measure overall task success in the paper's central multitask setting.
+Can one policy, trained on demonstrations of eight heterogeneous tasks with
+several hidden behaviour modes each, reliably produce a valid trajectory for
+new scene configurations of those tasks? The experiment measures overall
+success, the success of the hardest task (so a task cannot be traded away),
+and how close sampled trajectories land to a valid mode. The policy's
+parameter count is bounded, so gains must come from the method, not from
+scale.
 
-## reduced_budget_inference
-Tests whether a method can preserve useful task success under a smaller
-inference budget. This prevents the benchmark from rewarding accuracy gains
-that require substantially more active computation at evaluation time.
-
-## limited_update_adaptation
-Tests whether a policy can adapt to shifted tasks with limited additional data
-while updating only a subset of its parameters. This evaluates adaptation
-quality rather than only base multitask performance.
+## task_adaptation
+Starting from the multitask policy, can the system pick up four new tasks
+from a small number of demonstrations? It must also keep solving the original
+tasks and change only a small part of the policy. The experiment measures
+success on the new tasks (the benefit) and success on the original tasks after
+adaptation (retention). It also counts how many parameters the adaptation
+changed or added, against a fixed budget. Retraining or rewriting the whole
+policy is allowed, but this third metric makes it pay. The multitask policy
+must not already solve the new tasks before adaptation.

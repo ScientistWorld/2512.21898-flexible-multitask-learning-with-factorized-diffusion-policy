@@ -1,25 +1,29 @@
 # Research Direction
 
-## Research Problem
-This benchmark concerns multitask imitation learning for continuous action
-trajectories with diverse task modes. The research question is how to represent
-and adapt policies when the action distribution is too heterogeneous for a
-single simple behavior model.
+## Research problem
+Multitask imitation learning when the demonstrated action distribution is
+heterogeneous across tasks and multimodal within a task. The modes are hidden
+in the observation. A related problem is extending such a policy to new tasks
+from little data, without forgetting the old ones and without retraining it.
 
-## Core Contribution
-The paper's contribution is a structured generative policy for multitask
-imitation learning that can reuse capacity across related tasks and expand
-efficiently during adaptation. Improvements should stay within this structured
-generative-policy problem space.
+## Core contribution
+The paper's contribution is a structured generative policy. It splits the
+multitask action distribution into reusable parts and is extended by adding
+parts during adaptation. Improvements should stay within generative
+imitation policies that sample action trajectories.
 
-## Approach Scope
-Scientists may change the policy parameterization, generative schedule,
-specialization regularization, adaptation initialization, or training curriculum
-as long as the submitted method remains a generative imitation policy over the
-provided trajectories.
+## Approach scope
+In scope: the policy parameterisation and how its parts are combined,
+conditioning, the noise schedule and sampler, the training recipe and
+regularisation, how capacity is shared or added for new tasks, adaptation
+initialisation, and which parameters to update. Anything that solves more
+tasks within the parameter budgets and data rules is welcome.
 
-## Out of Bounds
-Replacing the task with a supervised deterministic regressor, nearest-neighbor
-retrieval, oracle access to the procedural generator, or an unrelated control
-paradigm sidesteps the paper's thesis. Increasing model size or adding external
-data is also out of scope for scored benchmark improvements.
+## Out of bounds
+- Retrieval of stored demonstrations, or hand-written or fitted copies of the data
+  generator.
+- Deterministic regressors that cannot sample a mode.
+- Training on validation data, or on adaptation data before the multitask checkpoint.
+- Replaying the full pretraining set during adaptation.
+- Scaling past the parameter budgets.
+- A predict module that reads anything other than its checkpoint and observations.

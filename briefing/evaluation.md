@@ -1,21 +1,67 @@
 # Evaluation Protocol
 
-Evaluation is artifact-based. A submitted method writes prediction JSON files
-with predicted trajectories, target trajectories, task ids, and optional
-metadata about its inference budget. `scripts/evaluate.sh` reads those
-artifacts and writes `scoring/scores.json`; it does not import or rerun code
-from `method/`.
+## Submission contract
 
-The primary metric is success rate: the percentage of evaluation trajectories
-whose root-mean-square trajectory error is below the benchmark tolerance.
-Trajectory RMSE is also scored to discourage threshold-only tuning. Constraint
-metrics measure inference-budget compactness for the reduced-budget experiment
-and the fraction of parameters trainable during adaptation.
+Every directory under `checkpoints/` is one submitted method. The directory
+name becomes its row in the score files, and every directory is scored. A
+method directory contains a `policy.json` manifest:
 
-The three scored experiments are:
+```json
+{
+  "predict_module": "method.predict",
+  "multitask_checkpoint": "multitask.pt",
+  "adapted_checkpoint": "adapted.pt"
+}
+```
 
-- `multitask_learning`: base multitask imitation performance.
-- `reduced_budget_inference`: whether a reduced inference budget retains useful
-  performance.
-- `limited_update_adaptation`: limited-data shifted-task adaptation with restricted
-  parameter updates.
+- `predict_module` is a Python module run from the workspace root as
+  `python -m <predict_module> --checkpoint <file> --obs <obs.npy> --out <pred.npy> --seed <int>`.
+  It reads observations of shape (N, 24) and must write sampled trajectories of shape (N, 16, 2), all finite.
+- The checkpoints are files loadable with `torch.load(path, weights_only=True)`.
+  Each holds a dict with a `state_dict` (name → tensor: every parameter and buffer the
+  policy uses) and optionally a small `config`. At most 1,000 numbers may sit outside
+  the `state_dict`.
+- `multitask_checkpoint` is the policy after multitask training on the pretraining
+  data only. `adapted_checkpoint` is the policy after adaptation.
+
+The evaluator calls the predict module itself, on observations it generates.
+It recomputes every number from the returned trajectories and from the checkpoint
+files. Nothing a method reports about itself is read.
+
+## Success
+
+A predicted trajectory **succeeds** if its RMSE to at least one valid
+behaviour-mode trajectory for that observation is below the tolerance of 0.1.
+Any valid mode counts.
+
+## Scored experiments
+
+**`multitask_learning`** — the multitask policy on hidden inputs of the 8 pretraining tasks:
+- `success_rate` (%, higher is better, primary)
+- `worst_task_success_rate` (%, higher is better)
+- `nearest_mode_rmse` (mean RMSE to the nearest valid mode, capped at 1.0; lower is better)
+
+**`task_adaptation`** — the adapted policy:
+- `new_task_success_rate` (%, on hidden inputs of the 4 adaptation tasks; higher is better, primary)
+- `new_task_nearest_mode_rmse` (lower is better)
+- `retained_success_rate` (%, on hidden inputs of the pretraining tasks; higher is better)
+- `updated_parameter_fraction`: tensor elements of the adapted checkpoint that are new or
+  differ from the multitask checkpoint, divided by a fixed budget of 2,000,000 (lower is better)
+
+## Constraints (violations score the run as failed)
+
+- Multitask checkpoint: at most 1,600,000 tensor elements. Adapted checkpoint: at most 2,000,000.
+- The multitask policy must not already solve the adaptation tasks: its success on them must be
+  at most 20%. It must be trained on the pretraining tasks only.
+- Predictions must have the exact shape and be finite. The predict module must exit cleanly.
+
+A failed run receives the worst value of every metric (0% success, RMSE 1.0,
+updated fraction 1.0). A failed adaptation, for example a missing adapted
+checkpoint, receives the worst values in `task_adaptation`.
+
+## Development vs. hidden test
+
+- `bash scripts/evaluate_train.sh` (or `scripts/evaluate.sh`) scores every method on
+  the public validation split and writes `scoring/scores_train.json`.
+- The hidden test scores the same metrics on freshly generated inputs that are never
+  on disk. It uses the same contract and writes `scoring/scores_test.json`.
