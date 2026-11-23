@@ -1,174 +1,254 @@
+"""Factorized Diffusion Policy (FDP).
+
+The action distribution is factorized into K diffusion components whose noise
+predictions (scores) are combined with observation-conditioned router weights:
+
+    eps(a^k, o, k) = sum_i w_i(o) * eps_theta_i(a^k, o, k)
+
+Training (Algorithm 1) minimises || eps - sum_i w_i eps_theta_i(a + eps, o, k) ||^2
+jointly over all components and the router; inference (Algorithm 2) runs DDPM
+denoising with the composed score.  Adaptation adds a new component upcycled
+from an existing one and trains it with the router (and observation encoder)
+while every previously trained component stays frozen.
+"""
+
 from __future__ import annotations
 
-import json
-from pathlib import Path
+import copy
+import math
 
-import numpy as np
 import torch
 from torch import nn
-from torch.utils.data import DataLoader, TensorDataset
+from torch.nn import functional as F
+
+from method.unet import GroupedCondUnet1D, extract_component
 
 
-class TimeEmbedding(nn.Module):
-    def __init__(self, steps: int, dim: int):
+def cosine_betas(steps: int, s: float = 0.008, max_beta: float = 0.999) -> torch.Tensor:
+    def alpha_bar(t: float) -> float:
+        return math.cos((t + s) / (1 + s) * math.pi / 2) ** 2
+
+    return torch.tensor(
+        [min(1 - alpha_bar((i + 1) / steps) / alpha_bar(i / steps), max_beta) for i in range(steps)],
+        dtype=torch.float32,
+    )
+
+
+class MinMaxNormalizer(nn.Module):
+    """Linear map of each feature to [-1, 1] (with an optional range margin)."""
+
+    def __init__(self, dim: int):
         super().__init__()
-        self.embedding = nn.Embedding(steps, dim)
+        self.register_buffer("scale", torch.ones(dim))
+        self.register_buffer("offset", torch.zeros(dim))
 
-    def forward(self, t: torch.Tensor) -> torch.Tensor:
-        return self.embedding(t)
+    @torch.no_grad()
+    def fit(self, x: torch.Tensor, margin: float = 0.0) -> None:
+        flat = x.reshape(-1, x.shape[-1]).float()
+        lo, hi = flat.min(0).values, flat.max(0).values
+        span = hi - lo
+        lo, hi = lo - margin * span, hi + margin * span
+        ok = span > 1e-4
+        scale = torch.where(ok, 2.0 / (hi - lo).clamp_min(1e-8), torch.ones_like(span))
+        self.scale.copy_(scale)
+        self.offset.copy_(torch.where(ok, -1.0 - scale * lo, torch.zeros_like(span)))
 
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return x * self.scale + self.offset
 
-class Denoiser(nn.Module):
-    def __init__(self, obs_dim: int, action_dim: int, steps: int, hidden: int):
-        super().__init__()
-        self.t_embed = TimeEmbedding(steps, hidden)
-        self.net = nn.Sequential(
-            nn.Linear(obs_dim + action_dim + hidden, hidden),
-            nn.SiLU(),
-            nn.Linear(hidden, hidden),
-            nn.SiLU(),
-            nn.Linear(hidden, action_dim),
-        )
-
-    def forward(self, noisy_action: torch.Tensor, obs: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
-        return self.net(torch.cat([noisy_action, obs, self.t_embed(t)], dim=-1))
-
-
-class Router(nn.Module):
-    def __init__(self, obs_dim: int, components: int, hidden: int):
-        super().__init__()
-        self.net = nn.Sequential(
-            nn.Linear(obs_dim, hidden),
-            nn.SiLU(),
-            nn.Linear(hidden, components),
-        )
-
-    def forward(self, obs: torch.Tensor, top_k: int | None = None) -> torch.Tensor:
-        weights = torch.softmax(self.net(obs), dim=-1)
-        if top_k is not None and top_k < weights.shape[-1]:
-            vals, idx = torch.topk(weights, top_k, dim=-1)
-            sparse = torch.zeros_like(weights).scatter_(-1, idx, vals)
-            weights = sparse / sparse.sum(dim=-1, keepdim=True).clamp_min(1e-8)
-        return weights
+    def inverse(self, x: torch.Tensor) -> torch.Tensor:
+        return (x - self.offset) / self.scale
 
 
 class FactorizedDiffusionPolicy(nn.Module):
     def __init__(
         self,
-        obs_dim: int,
-        action_dim: int,
-        steps: int = 20,
-        components: int = 4,
-        hidden: int = 96,
-        entropy_coeff: float = 0.03,
+        obs_dim: int = 24,
+        horizon: int = 16,
+        action_dim: int = 2,
+        bank_sizes: list[int] | tuple[int, ...] = (4,),
+        down_dims: list[int] | tuple[int, ...] = (32, 64),
+        feat_dim: int = 64,
+        encoder_hidden: int = 128,
+        router_hidden: int = 64,
+        step_embed_dim: int = 32,
+        kernel: int = 5,
+        diffusion_steps: int = 100,
     ):
         super().__init__()
-        self.steps = steps
-        self.components = components
-        self.entropy_coeff = entropy_coeff
-        self.denoisers = nn.ModuleList([Denoiser(obs_dim, action_dim, steps, hidden) for _ in range(components)])
-        self.router = Router(obs_dim, components, hidden)
+        self.config = {
+            "obs_dim": obs_dim,
+            "horizon": horizon,
+            "action_dim": action_dim,
+            "bank_sizes": [int(b) for b in bank_sizes],
+            "down_dims": [int(d) for d in down_dims],
+            "feat_dim": feat_dim,
+            "encoder_hidden": encoder_hidden,
+            "router_hidden": router_hidden,
+            "step_embed_dim": step_embed_dim,
+            "kernel": kernel,
+            "diffusion_steps": diffusion_steps,
+        }
+        self.horizon, self.action_dim, self.steps = horizon, action_dim, diffusion_steps
+        self.obs_norm = MinMaxNormalizer(obs_dim)
+        self.act_norm = MinMaxNormalizer(action_dim)
+        self.encoder = nn.Sequential(nn.Linear(obs_dim, encoder_hidden), nn.Mish(), nn.Linear(encoder_hidden, feat_dim))
+        self.banks = nn.ModuleList([self._make_bank(k) for k in self.config["bank_sizes"]])
+        k_total = sum(self.config["bank_sizes"])
+        self.router = (
+            nn.Sequential(nn.Linear(feat_dim, router_hidden), nn.Mish(), nn.Linear(router_hidden, k_total))
+            if k_total > 1
+            else None
+        )
+        betas = cosine_betas(diffusion_steps)
+        self.register_buffer("betas", betas, persistent=False)
+        self.register_buffer("alphas_cumprod", torch.cumprod(1.0 - betas, 0), persistent=False)
 
-        beta = torch.linspace(1e-4, 0.04, steps)
-        alpha = 1.0 - beta
-        alpha_bar = torch.cumprod(alpha, dim=0)
-        self.register_buffer("beta", beta)
-        self.register_buffer("alpha", alpha)
-        self.register_buffer("alpha_bar", alpha_bar)
+    def _make_bank(self, k: int) -> GroupedCondUnet1D:
+        c = self.config
+        return GroupedCondUnet1D(k, c["action_dim"], c["feat_dim"], tuple(c["down_dims"]), c["step_embed_dim"], c["kernel"])
 
-    def component_predictions(self, noisy_action: torch.Tensor, obs: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
-        return torch.stack([den(noisy_action, obs, t) for den in self.denoisers], dim=1)
+    @property
+    def num_components(self) -> int:
+        return sum(self.config["bank_sizes"])
 
-    def predict_noise(self, noisy_action: torch.Tensor, obs: torch.Tensor, t: torch.Tensor, top_k: int | None = None):
-        weights = self.router(obs, top_k=top_k)
-        preds = self.component_predictions(noisy_action, obs, t)
-        return (weights[..., None] * preds).sum(dim=1), weights
+    # ------------------------------------------------------------- composition
+    def router_weights(self, feat: torch.Tensor, top_k: int | None = None) -> torch.Tensor:
+        if self.router is None:
+            return torch.ones(feat.shape[0], 1, device=feat.device)
+        w = torch.softmax(self.router(feat), dim=-1)
+        if top_k is not None and top_k < w.shape[-1]:
+            vals, idx = torch.topk(w, top_k, dim=-1)
+            w = torch.zeros_like(w).scatter_(-1, idx, vals)
+            w = w / w.sum(-1, keepdim=True)
+        return w
 
-    def loss(self, obs: torch.Tensor, action: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        bsz = action.shape[0]
-        t = torch.randint(0, self.steps, (bsz,), device=action.device)
-        noise = torch.randn_like(action)
-        ab = self.alpha_bar[t].unsqueeze(-1)
-        noisy = torch.sqrt(ab) * action + torch.sqrt(1.0 - ab) * noise
-        pred, weights = self.predict_noise(noisy, obs, t)
-        loss = torch.mean((pred - noise) ** 2)
-        # Small entropy penalty encourages specialization while all components still receive gradients.
-        entropy = -(weights * torch.log(weights.clamp_min(1e-8))).sum(dim=-1).mean()
-        return loss + self.entropy_coeff * entropy, weights
+    def component_eps(self, x: torch.Tensor, t: torch.Tensor, feat: torch.Tensor) -> torch.Tensor:
+        return torch.cat([bank(x, t, feat) for bank in self.banks], dim=1)  # (B, K, H, A)
 
+    def composed_eps(self, x, t, feat, w) -> torch.Tensor:
+        return (w[:, :, None, None] * self.component_eps(x, t, feat)).sum(dim=1)
+
+    # ----------------------------------------------------------------- training
+    def loss(self, obs: torch.Tensor, actions: torch.Tensor) -> torch.Tensor:
+        a0 = self.act_norm(actions)
+        feat = self.encoder(self.obs_norm(obs))
+        w = self.router_weights(feat)
+        t = torch.randint(0, self.steps, (a0.shape[0],), device=a0.device)
+        noise = torch.randn_like(a0)
+        ab = self.alphas_cumprod[t].view(-1, 1, 1)
+        noisy = ab.sqrt() * a0 + (1.0 - ab).sqrt() * noise
+        return F.mse_loss(self.composed_eps(noisy, t, feat, w), noise)
+
+    # ---------------------------------------------------------------- inference
     @torch.no_grad()
-    def sample(self, obs: torch.Tensor, seed: int = 0, top_k: int | None = None) -> tuple[torch.Tensor, torch.Tensor]:
-        gen = torch.Generator(device=obs.device).manual_seed(seed)
-        x = torch.randn((obs.shape[0], self.denoisers[0].net[-1].out_features), generator=gen, device=obs.device)
-        final_weights = None
+    def sample(self, obs: torch.Tensor, seed: int = 0, top_k: int | None = None) -> torch.Tensor:
+        device = obs.device
+        gen = torch.Generator().manual_seed(int(seed))
+        feat = self.encoder(self.obs_norm(obs))
+        w = self.router_weights(feat, top_k)
+        b = obs.shape[0]
+        x = torch.randn((b, self.horizon, self.action_dim), generator=gen).to(device)
+        ac = self.alphas_cumprod
         for step in reversed(range(self.steps)):
-            t = torch.full((obs.shape[0],), step, dtype=torch.long, device=obs.device)
-            eps, final_weights = self.predict_noise(x, obs, t, top_k=top_k)
-            a = self.alpha[t].unsqueeze(-1)
-            ab = self.alpha_bar[t].unsqueeze(-1)
-            x = (x - (1 - a) / torch.sqrt(1 - ab).clamp_min(1e-6) * eps) / torch.sqrt(a)
+            t = torch.full((b,), step, dtype=torch.long, device=device)
+            eps = self.composed_eps(x, t, feat, w)
+            ab_t = ac[step]
+            ab_prev = ac[step - 1] if step > 0 else torch.tensor(1.0, device=device)
+            alpha_t = ab_t / ab_prev
+            beta_t = 1.0 - alpha_t
+            x0 = ((x - (1.0 - ab_t).sqrt() * eps) / ab_t.sqrt()).clamp(-1.0, 1.0)
+            mean = (ab_prev.sqrt() * beta_t / (1.0 - ab_t)) * x0 + (alpha_t.sqrt() * (1.0 - ab_prev) / (1.0 - ab_t)) * x
             if step > 0:
-                x = x + torch.sqrt(self.beta[t].unsqueeze(-1)) * torch.randn(x.shape, generator=gen, device=obs.device)
-        return x, final_weights
+                var = ((1.0 - ab_prev) / (1.0 - ab_t) * beta_t).clamp_min(1e-20)
+                x = mean + var.sqrt() * torch.randn((b, self.horizon, self.action_dim), generator=gen).to(device)
+            else:
+                x = mean
+        return self.act_norm.inverse(x)
+
+    # --------------------------------------------------------------- adaptation
+    def add_component(self, source: int) -> None:
+        """Append a new diffusion component upcycled from component ``source``."""
+        offset = 0
+        for bank in self.banks:
+            if source < offset + bank.groups:
+                src_bank, local = bank, source - offset
+                break
+            offset += bank.groups
+        new_bank = self._make_bank(1).to(next(self.parameters()).device)
+        extract_component(src_bank, local, new_bank)
+        k_old = self.num_components
+        if self.router is None:
+            c = self.config
+            self.router = nn.Sequential(
+                nn.Linear(c["feat_dim"], c["router_hidden"]), nn.Mish(), nn.Linear(c["router_hidden"], k_old + 1)
+            ).to(new_bank.final_conv.weight.device)
+            nn.init.zeros_(self.router[-1].weight)
+            nn.init.zeros_(self.router[-1].bias)
+        else:
+            old_last = self.router[-1]
+            new_last = nn.Linear(old_last.in_features, k_old + 1).to(old_last.weight.device)
+            with torch.no_grad():
+                new_last.weight[:k_old].copy_(old_last.weight)
+                new_last.bias[:k_old].copy_(old_last.bias)
+                new_last.weight[k_old].copy_(old_last.weight[source])
+                new_last.bias[k_old].copy_(old_last.bias[source])
+            self.router[-1] = new_last
+        self.banks.append(new_bank)
+        self.config["bank_sizes"].append(1)
 
 
-def load_npz(path: str | Path):
-    arr = np.load(path)
-    return torch.tensor(arr["obs"], dtype=torch.float32), torch.tensor(arr["actions"], dtype=torch.float32)
+def ema_decay(step: int, power: float = 0.75, max_decay: float = 0.9999) -> float:
+    return min(max(0.0, 1.0 - (1.0 + step) ** -power), max_decay)
 
 
-def train_model(
-    model: FactorizedDiffusionPolicy,
-    train_path: str | Path,
+def train_policy(
+    model: nn.Module,
+    obs: torch.Tensor,
+    actions: torch.Tensor,
     *,
-    epochs: int,
-    batch_size: int,
+    steps: int,
     lr: float,
-    device: str,
-    freeze_existing: bool = False,
-) -> list[dict[str, float]]:
-    obs, act = load_npz(train_path)
-    loader = DataLoader(TensorDataset(obs, act), batch_size=batch_size, shuffle=True)
-    model.to(device)
-    if freeze_existing:
-        for den in list(model.denoisers)[:-1]:
-            for p in den.parameters():
-                p.requires_grad = False
-    opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=lr, weight_decay=1e-4)
-    history = []
-    for epoch in range(1, epochs + 1):
-        losses = []
-        weights_seen = []
-        for xb, yb in loader:
-            xb, yb = xb.to(device), yb.to(device)
-            opt.zero_grad(set_to_none=True)
-            loss, weights = model.loss(xb, yb)
-            loss.backward()
-            nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            opt.step()
-            losses.append(float(loss.detach().cpu()))
-            weights_seen.append(weights.detach().cpu())
-        w = torch.cat(weights_seen, dim=0)
-        history.append({"epoch": epoch, "loss": float(np.mean(losses)), "router_max": float(w.max(dim=-1).values.mean())})
-    return history
+    batch_size: int = 256,
+    warmup: int = 500,
+    weight_decay: float = 1e-6,
+    log_every: int = 1000,
+    device: str = "cpu",
+) -> tuple[nn.Module, list[dict]]:
+    """AdamW + cosine schedule + EMA (Diffusion Policy recipe). Returns (EMA model, history)."""
+    model.to(device).train()
+    obs, actions = obs.to(device), actions.to(device)
+    params = [p for p in model.parameters() if p.requires_grad]
+    opt = torch.optim.AdamW(params, lr=lr, betas=(0.95, 0.999), weight_decay=weight_decay)
 
+    def lr_lambda(step: int) -> float:
+        if step < warmup:
+            return (step + 1) / warmup
+        return 0.5 * (1.0 + math.cos(math.pi * (step - warmup) / max(1, steps - warmup)))
 
-def save_predictions(model, data_path: str | Path, out_path: str | Path, *, seed: int, device: str, top_k: int | None = None):
-    raw = np.load(data_path)
-    obs = torch.tensor(raw["obs"], dtype=torch.float32, device=device)
-    model.to(device).eval()
-    pred, weights = model.sample(obs, seed=seed, top_k=top_k)
-    out = Path(out_path)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    payload = {
-        "pred": pred.cpu().numpy().tolist(),
-        "target": raw["actions"].tolist(),
-        "task_id": raw["task_id"].tolist(),
-        "inference_unit_weights": weights.cpu().numpy().tolist() if weights is not None else None,
-        "metadata": {
-            "num_parameters": sum(p.numel() for p in model.parameters()),
-            "trainable_parameters": sum(p.numel() for p in model.parameters() if p.requires_grad),
-            "top_k": top_k,
-        },
-    }
-    out.write_text(json.dumps(payload))
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_lambda)
+    ema = copy.deepcopy(model).eval()
+    ema_params = [p for p, q in zip(ema.parameters(), model.parameters()) if q.requires_grad]
+    for p in ema.parameters():
+        p.requires_grad_(False)
+    history: list[dict] = []
+    running = torch.zeros((), device=device)
+    n = obs.shape[0]
+    for step in range(steps):
+        idx = torch.randint(0, n, (batch_size,), device=device)
+        loss = model.loss(obs[idx], actions[idx])
+        opt.zero_grad(set_to_none=True)
+        loss.backward()
+        nn.utils.clip_grad_norm_(params, 1.0)
+        opt.step()
+        sched.step()
+        with torch.no_grad():
+            torch._foreach_lerp_(ema_params, [p.detach() for p in params], 1.0 - ema_decay(step))
+        running += loss.detach()
+        if (step + 1) % log_every == 0 or step + 1 == steps:
+            k = log_every if (step + 1) % log_every == 0 else (step + 1) % log_every
+            history.append({"step": step + 1, "loss": float(running.item() / k)})
+            running.zero_()
+    for b_ema, b in zip(ema.buffers(), model.buffers()):
+        b_ema.copy_(b)
+    return ema, history

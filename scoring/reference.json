@@ -1,107 +1,83 @@
 {
+  "_note": "Results under 'results' are the paper's reported success rates (RLBench averages, Tables I and II). The gym runs a scaled-down procedural substitute benchmark (8 pretraining + 4 adaptation tasks, offline success = sampled trajectory within the tolerance of any valid behaviour mode), so these numbers are context, not targets. Further paper numbers are kept under '_paper_results'.",
   "experiments": {
     "multitask_learning": {
-      "description": "Multitask policy success, corresponding to Table I averages.",
-      "weight": 0.45,
+      "description": "One policy trained on demonstrations of all pretraining tasks, evaluated on hidden scene configurations of those tasks (paper Table I).",
+      "weight": 0.5,
       "primary_metric": "success_rate",
       "metrics": {
         "success_rate": {
           "higher_is_better": true,
           "coefficient": 1.0,
-          "description": "Percentage of held-out trajectories below the success tolerance."
-        },
-        "trajectory_rmse": {
-          "higher_is_better": false,
-          "coefficient": -0.35,
-          "description": "Mean root-mean-square trajectory error; catches methods that tune only to the binary success threshold."
+          "description": "Percentage of hidden test inputs whose sampled trajectory lies within the success tolerance (RMSE) of at least one valid behaviour mode."
         },
         "worst_task_success_rate": {
           "higher_is_better": true,
-          "coefficient": 0.35,
-          "description": "Lowest per-task success rate; catches methods that improve the aggregate score by sacrificing a task family."
+          "coefficient": 0.3,
+          "description": "Lowest per-task success rate; catches gains bought by sacrificing a task."
         },
-        "task_success_std": {
+        "nearest_mode_rmse": {
           "higher_is_better": false,
-          "coefficient": -0.15,
-          "description": "Standard deviation of per-task success rates; penalizes brittle gains concentrated on a narrow subset of tasks."
+          "coefficient": -0.3,
+          "description": "Mean RMSE between the sampled trajectory and the nearest valid behaviour mode (capped at 1.0); rewards precision below the success threshold."
         }
       },
       "results": {
         "dp": {"type": "baseline", "success_rate": 45.6},
         "fdp": {"type": "proposed", "success_rate": 63.9}
-      }
-    },
-    "reduced_budget_inference": {
-      "description": "Reduced-budget inference, corresponding to the paper's reduced-computation evaluation.",
-      "weight": 0.25,
-      "primary_metric": "success_rate",
-      "metrics": {
-        "success_rate": {
-          "higher_is_better": true,
-          "coefficient": 1.0,
-          "description": "Percentage of held-out trajectories below the success tolerance under a reduced inference budget."
-        },
-        "trajectory_rmse": {
-          "higher_is_better": false,
-          "coefficient": -0.35,
-          "description": "Mean root-mean-square trajectory error under a reduced inference budget; rewards retained trajectory quality below the success threshold."
-        },
-        "worst_task_success_rate": {
-          "higher_is_better": true,
-          "coefficient": 0.35,
-          "description": "Lowest per-task success rate under the reduced inference budget; catches policies that only preserve easy task families."
-        },
-        "task_success_std": {
-          "higher_is_better": false,
-          "coefficient": -0.15,
-          "description": "Standard deviation of per-task success rates under the reduced inference budget; penalizes uneven retained performance."
-        },
-        "active_inference_units": {
-          "higher_is_better": false,
-          "coefficient": -0.25,
-          "description": "Number of active inference units used by the saved prediction artifact; captures the compactness constraint."
-        }
       },
-      "results": {
-        "fdp_full_budget": {"type": "proposed", "success_rate": 63.9, "active_inference_units": 4.0},
-        "fdp_reduced_budget": {"type": "proposed", "success_rate": 51.8, "active_inference_units": 2.0}
+      "_paper_results": {
+        "source": "Table I (RLBench 8-task average, 5 seeds x 40 rollouts); MetaWorld 6-task average in metaworld_*",
+        "dp": {"success_rate": 45.6, "metaworld_success_rate": 70.8},
+        "sdp": {"success_rate": 42.1, "metaworld_success_rate": 69.8},
+        "mode": {"success_rate": 45.0, "metaworld_success_rate": 72.8},
+        "fdp": {"success_rate": 63.9, "metaworld_success_rate": 74.8},
+        "fdp_components_table_v": {"2": 54.4, "3": 58.8, "4": 63.9, "5": 64.4, "6": 65.0, "7": 65.6}
       }
     },
-    "limited_update_adaptation": {
-      "description": "Limited-update new-task adaptation, corresponding to Table II RLBench adaptation averages. The DP no-adaptation comparator uses the Table I RLBench DP multitask average because the paper does not report a DP zero-shot row for this exact setting.",
-      "weight": 0.3,
-      "primary_metric": "success_rate",
+    "task_adaptation": {
+      "description": "Adapt the multitask policy to four new tasks from limited demonstrations (plus a 5-demonstration-per-task replay buffer), while changing few parameters and keeping the pretraining tasks solved (paper Table II '+ New Module' / 'Full Parameter', Table VIII retention).",
+      "weight": 0.5,
+      "primary_metric": "new_task_success_rate",
       "metrics": {
-        "success_rate": {
+        "new_task_success_rate": {
           "higher_is_better": true,
           "coefficient": 1.0,
-          "description": "Percentage of shifted-task adaptation trajectories below the success tolerance."
+          "description": "Success rate of the adapted policy on hidden inputs of the adaptation tasks."
         },
-        "trajectory_rmse": {
-          "higher_is_better": false,
-          "coefficient": -0.35,
-          "description": "Mean root-mean-square trajectory error on shifted adaptation tasks; catches brittle threshold-only adaptation."
-        },
-        "worst_task_success_rate": {
-          "higher_is_better": true,
-          "coefficient": 0.35,
-          "description": "Lowest per-task success rate on shifted adaptation tasks; catches adaptation that overfits one new task."
-        },
-        "task_success_std": {
-          "higher_is_better": false,
-          "coefficient": -0.15,
-          "description": "Standard deviation of shifted-task success rates; penalizes uneven adaptation across held-out tasks."
-        },
-        "trainable_parameter_fraction": {
+        "new_task_nearest_mode_rmse": {
           "higher_is_better": false,
           "coefficient": -0.2,
-          "description": "Fraction of policy parameters updated during adaptation; captures the limited-update constraint."
+          "description": "Mean nearest-mode RMSE (capped at 1.0) of the adapted policy on the adaptation tasks."
+        },
+        "retained_success_rate": {
+          "higher_is_better": true,
+          "coefficient": 0.5,
+          "description": "Success rate of the adapted policy on hidden inputs of the pretraining tasks (knowledge retention, no catastrophic forgetting)."
+        },
+        "updated_parameter_fraction": {
+          "higher_is_better": false,
+          "coefficient": -0.5,
+          "description": "Tensor elements of the adapted checkpoint that are new or differ from the multitask checkpoint, divided by the fixed adapted-policy parameter budget (2,000,000)."
         }
       },
       "results": {
-        "dp_zero_shot": {"type": "baseline", "success_rate": 45.6, "trainable_parameter_fraction": 1.0},
-        "fdp_limited_update": {"type": "proposed", "success_rate": 79.8, "trainable_parameter_fraction": 0.27}
+        "dp": {"type": "baseline", "new_task_success_rate": 71.0},
+        "fdp": {"type": "proposed", "new_task_success_rate": 79.8}
+      },
+      "_paper_results": {
+        "source": "Table II RLBench averages (MetaWorld in metaworld_*); Table VIII LIBERO knowledge retention; Section IV-D trainable fractions",
+        "dp_full_parameter": {"new_task_success_rate": 71.0, "metaworld_new_task_success_rate": 90.1},
+        "fdp_full_parameter": {"new_task_success_rate": 75.9, "metaworld_new_task_success_rate": 90.5},
+        "fdp_router": {"new_task_success_rate": 9.1, "metaworld_new_task_success_rate": 39.9},
+        "fdp_router_obs_encoder": {"new_task_success_rate": 38.3, "metaworld_new_task_success_rate": 86.4},
+        "fdp_new_module": {"new_task_success_rate": 79.8, "metaworld_new_task_success_rate": 92.1},
+        "fdp_trainable_fraction": {"router": 0.005, "router_obs_encoder": 0.11, "new_module": 0.27},
+        "fdp_retention_table_viii": {"pretrain": 57.6, "adapted_without_buffer": 29.3, "adapted_with_buffer": 53.5}
       }
     }
+  },
+  "_paper_results_not_scored": {
+    "partial_reconstruction_table_vi": {"dp": 45.6, "fdp": 63.9, "fdp_top2": 51.8, "note": "top-2 components, ~2x faster inference; not scored because the evaluator cannot verify inference compute from outputs"}
   }
 }

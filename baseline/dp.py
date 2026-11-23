@@ -1,130 +1,190 @@
+"""Monolithic Diffusion Policy (DP) baseline.
+
+One conditional 1-D U-Net denoiser trained with the DDPM noise-prediction loss
+on all pretraining tasks; adaptation fine-tunes every parameter on the
+adaptation data (the paper's "Full Parameter" strategy).
+
+    python -m baseline.dp --out-dir checkpoints/dp --seed 0
+"""
+
 from __future__ import annotations
 
+import argparse
+import copy
 import json
+import math
 from pathlib import Path
 
 import numpy as np
 import torch
 from torch import nn
-from torch.utils.data import DataLoader, TensorDataset
+from torch.nn import functional as F
 
-from data.synthetic_multitask import FLAT_ACTION_DIM, OBS_DIM, save_default_splits
+from baseline.unet import GroupedCondUnet1D
+from data.spec import ACTION_DIM, HORIZON, OBS_DIM, load_split
+
+
+def cosine_betas(steps: int, s: float = 0.008) -> torch.Tensor:
+    f = lambda t: math.cos((t + s) / (1 + s) * math.pi / 2) ** 2  # noqa: E731
+    return torch.tensor([min(1 - f((i + 1) / steps) / f(i / steps), 0.999) for i in range(steps)], dtype=torch.float32)
+
+
+class Normalizer(nn.Module):
+    def __init__(self, dim: int):
+        super().__init__()
+        self.register_buffer("scale", torch.ones(dim))
+        self.register_buffer("offset", torch.zeros(dim))
+
+    @torch.no_grad()
+    def fit(self, x: torch.Tensor, margin: float = 0.0) -> None:
+        flat = x.reshape(-1, x.shape[-1]).float()
+        lo, hi = flat.min(0).values, flat.max(0).values
+        span = hi - lo
+        lo, hi = lo - margin * span, hi + margin * span
+        ok = span > 1e-4
+        scale = torch.where(ok, 2.0 / (hi - lo).clamp_min(1e-8), torch.ones_like(span))
+        self.scale.copy_(scale)
+        self.offset.copy_(torch.where(ok, -1.0 - scale * lo, torch.zeros_like(span)))
+
+    def forward(self, x):
+        return x * self.scale + self.offset
+
+    def inverse(self, x):
+        return (x - self.offset) / self.scale
 
 
 class DiffusionPolicy(nn.Module):
-    def __init__(self, obs_dim: int = OBS_DIM, action_dim: int = FLAT_ACTION_DIM, steps: int = 20, hidden: int = 160):
+    def __init__(self, obs_dim=OBS_DIM, horizon=HORIZON, action_dim=ACTION_DIM, down_dims=(32, 64), feat_dim=64,
+                 encoder_hidden=128, step_embed_dim=32, kernel=5, diffusion_steps=100):
         super().__init__()
-        self.steps = steps
-        self.t_embed = nn.Embedding(steps, hidden)
-        self.net = nn.Sequential(
-            nn.Linear(obs_dim + action_dim + hidden, hidden),
-            nn.SiLU(),
-            nn.Linear(hidden, hidden),
-            nn.SiLU(),
-            nn.Linear(hidden, action_dim),
-        )
-        beta = torch.linspace(1e-4, 0.04, steps)
-        alpha = 1.0 - beta
-        self.register_buffer("beta", beta)
-        self.register_buffer("alpha", alpha)
-        self.register_buffer("alpha_bar", torch.cumprod(alpha, dim=0))
+        self.config = {"obs_dim": obs_dim, "horizon": horizon, "action_dim": action_dim,
+                       "down_dims": [int(d) for d in down_dims], "feat_dim": feat_dim,
+                       "encoder_hidden": encoder_hidden, "step_embed_dim": step_embed_dim, "kernel": kernel,
+                       "diffusion_steps": diffusion_steps}
+        self.horizon, self.action_dim, self.steps = horizon, action_dim, diffusion_steps
+        self.obs_norm, self.act_norm = Normalizer(obs_dim), Normalizer(action_dim)
+        self.encoder = nn.Sequential(nn.Linear(obs_dim, encoder_hidden), nn.Mish(), nn.Linear(encoder_hidden, feat_dim))
+        self.unet = GroupedCondUnet1D(1, action_dim, feat_dim, tuple(down_dims), step_embed_dim, kernel)
+        betas = cosine_betas(diffusion_steps)
+        self.register_buffer("alphas_cumprod", torch.cumprod(1.0 - betas, 0), persistent=False)
 
-    def predict_noise(self, noisy_action: torch.Tensor, obs: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
-        return self.net(torch.cat([noisy_action, obs, self.t_embed(t)], dim=-1))
+    def eps(self, x, t, feat):
+        return self.unet(x, t, feat)[:, 0]
 
-    def loss(self, obs: torch.Tensor, action: torch.Tensor) -> torch.Tensor:
-        bsz = action.shape[0]
-        t = torch.randint(0, self.steps, (bsz,), device=action.device)
-        noise = torch.randn_like(action)
-        ab = self.alpha_bar[t].unsqueeze(-1)
-        noisy = torch.sqrt(ab) * action + torch.sqrt(1.0 - ab) * noise
-        return torch.mean((self.predict_noise(noisy, obs, t) - noise) ** 2)
+    def loss(self, obs, actions):
+        a0 = self.act_norm(actions)
+        feat = self.encoder(self.obs_norm(obs))
+        t = torch.randint(0, self.steps, (a0.shape[0],), device=a0.device)
+        noise = torch.randn_like(a0)
+        ab = self.alphas_cumprod[t].view(-1, 1, 1)
+        return F.mse_loss(self.eps(ab.sqrt() * a0 + (1 - ab).sqrt() * noise, t, feat), noise)
 
     @torch.no_grad()
-    def sample(self, obs: torch.Tensor, seed: int = 0) -> torch.Tensor:
-        gen = torch.Generator(device=obs.device).manual_seed(seed)
-        x = torch.randn((obs.shape[0], FLAT_ACTION_DIM), generator=gen, device=obs.device)
+    def sample(self, obs, seed=0):
+        device = obs.device
+        gen = torch.Generator().manual_seed(int(seed))
+        feat = self.encoder(self.obs_norm(obs))
+        b = obs.shape[0]
+        x = torch.randn((b, self.horizon, self.action_dim), generator=gen).to(device)
+        ac = self.alphas_cumprod
         for step in reversed(range(self.steps)):
-            t = torch.full((obs.shape[0],), step, dtype=torch.long, device=obs.device)
-            eps = self.predict_noise(x, obs, t)
-            a = self.alpha[t].unsqueeze(-1)
-            ab = self.alpha_bar[t].unsqueeze(-1)
-            x = (x - (1 - a) / torch.sqrt(1 - ab).clamp_min(1e-6) * eps) / torch.sqrt(a)
+            e = self.eps(x, torch.full((b,), step, dtype=torch.long, device=device), feat)
+            ab_t = ac[step]
+            ab_prev = ac[step - 1] if step > 0 else torch.tensor(1.0, device=device)
+            alpha_t = ab_t / ab_prev
+            beta_t = 1 - alpha_t
+            x0 = ((x - (1 - ab_t).sqrt() * e) / ab_t.sqrt()).clamp(-1, 1)
+            mean = (ab_prev.sqrt() * beta_t / (1 - ab_t)) * x0 + (alpha_t.sqrt() * (1 - ab_prev) / (1 - ab_t)) * x
             if step > 0:
-                x = x + torch.sqrt(self.beta[t].unsqueeze(-1)) * torch.randn(x.shape, generator=gen, device=obs.device)
-        return x
+                var = ((1 - ab_prev) / (1 - ab_t) * beta_t).clamp_min(1e-20)
+                x = mean + var.sqrt() * torch.randn((b, self.horizon, self.action_dim), generator=gen).to(device)
+            else:
+                x = mean
+        return self.act_norm.inverse(x)
 
 
-def _load(path: str | Path):
-    arr = np.load(path)
-    return arr, torch.tensor(arr["obs"], dtype=torch.float32), torch.tensor(arr["actions"], dtype=torch.float32)
+def fit(model, obs, act, *, steps, lr, batch_size=256, warmup=500, device="cpu"):
+    model.to(device).train()
+    obs, act = obs.to(device), act.to(device)
+    params = list(model.parameters())
+    opt = torch.optim.AdamW(params, lr=lr, betas=(0.95, 0.999), weight_decay=1e-6)
+    sched = torch.optim.lr_scheduler.LambdaLR(
+        opt, lambda s: (s + 1) / warmup if s < warmup else 0.5 * (1 + math.cos(math.pi * (s - warmup) / max(1, steps - warmup)))
+    )
+    ema = copy.deepcopy(model).eval()
+    ema_params = list(ema.parameters())
+    history, running = [], torch.zeros((), device=device)
+    for step in range(steps):
+        idx = torch.randint(0, obs.shape[0], (batch_size,), device=device)
+        loss = model.loss(obs[idx], act[idx])
+        opt.zero_grad(set_to_none=True)
+        loss.backward()
+        nn.utils.clip_grad_norm_(params, 1.0)
+        opt.step()
+        sched.step()
+        decay = min(max(0.0, 1 - (1 + step) ** -0.75), 0.9999)
+        with torch.no_grad():
+            torch._foreach_lerp_(ema_params, [p.detach() for p in params], 1 - decay)
+        running += loss.detach()
+        if (step + 1) % 1000 == 0:
+            history.append({"step": step + 1, "loss": float(running.item() / 1000)})
+            running.zero_()
+    return ema, history
 
 
-def train(model: DiffusionPolicy, train_path: str | Path, *, epochs: int, batch_size: int, lr: float, device: str):
-    _, obs, act = _load(train_path)
-    loader = DataLoader(TensorDataset(obs, act), batch_size=batch_size, shuffle=True)
-    model.to(device)
-    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
-    history = []
-    for epoch in range(1, epochs + 1):
-        losses = []
-        for xb, yb in loader:
-            xb, yb = xb.to(device), yb.to(device)
-            opt.zero_grad(set_to_none=True)
-            loss = model.loss(xb, yb)
-            loss.backward()
-            nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            opt.step()
-            losses.append(float(loss.detach().cpu()))
-        history.append({"epoch": epoch, "loss": float(np.mean(losses))})
-    return history
+def save(model, path):
+    torch.save({"config": model.config,
+                "state_dict": {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}}, path)
 
 
-def save_predictions(model: DiffusionPolicy, data_path: str | Path, out_path: str | Path, *, seed: int, device: str):
-    raw, _, _ = _load(data_path)
-    obs = torch.tensor(raw["obs"], dtype=torch.float32, device=device)
-    model.to(device).eval()
-    pred = model.sample(obs, seed=seed)
-    payload = {
-        "pred": pred.cpu().numpy().tolist(),
-        "target": raw["actions"].tolist(),
-        "task_id": raw["task_id"].tolist(),
-        "inference_unit_weights": None,
-        "metadata": {
-            "num_parameters": sum(p.numel() for p in model.parameters()),
-            "trainable_parameters": sum(p.numel() for p in model.parameters() if p.requires_grad),
-        },
-    }
-    out = Path(out_path)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(payload))
+def load(path, device="cpu"):
+    ckpt = torch.load(path, map_location="cpu", weights_only=True)
+    model = DiffusionPolicy(**ckpt["config"])
+    model.load_state_dict(ckpt["state_dict"])
+    return model.to(device)
 
 
 def main() -> None:
-    import argparse
-
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data-dir", default="data/generated")
     parser.add_argument("--out-dir", default="checkpoints/dp")
-    parser.add_argument("--epochs", type=int, default=80)
-    parser.add_argument("--batch-size", type=int, default=128)
-    parser.add_argument("--lr", type=float, default=2e-3)
-    parser.add_argument("--steps", type=int, default=20)
-    parser.add_argument("--hidden", type=int, default=160)
-    parser.add_argument("--seed", type=int, default=5)
+    parser.add_argument("--data-dir", default=None)
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--down-dims", type=int, nargs="+", default=[32, 64])
+    parser.add_argument("--pretrain-steps", type=int, default=40000)
+    parser.add_argument("--adapt-steps", type=int, default=10000)
+    parser.add_argument("--lr", type=float, default=5e-4)
+    parser.add_argument("--adapt-lr", type=float, default=3e-4)
     args = parser.parse_args()
 
     torch.manual_seed(args.seed)
-    save_default_splits(args.data_dir)
+    np.random.seed(args.seed)
+    torch.backends.cudnn.benchmark = False
+    torch.backends.cudnn.deterministic = True
     device = "cuda" if torch.cuda.is_available() else "cpu"
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    model = DiffusionPolicy(steps=args.steps, hidden=args.hidden)
-    history = train(model, Path(args.data_dir) / "train.npz", epochs=args.epochs, batch_size=args.batch_size, lr=args.lr, device=device)
-    torch.save({"model": model.state_dict(), "args": vars(args), "history": history}, out / "dp.pt")
-    save_predictions(model, Path(args.data_dir) / "test.npz", out / "predictions_multitask.json", seed=args.seed, device=device)
-    save_predictions(model, Path(args.data_dir) / "adapt_test.npz", out / "predictions_adaptation.json", seed=args.seed, device=device)
-    (out / "history.json").write_text(json.dumps(history, indent=2))
+
+    train = load_split("train", args.data_dir)
+    obs = torch.tensor(train["obs"], dtype=torch.float32)
+    act = torch.tensor(train["actions"], dtype=torch.float32)
+    model = DiffusionPolicy(down_dims=args.down_dims)
+    model.obs_norm.fit(obs)
+    model.act_norm.fit(act, margin=0.2)
+    model, pre_hist = fit(model, obs, act, steps=args.pretrain_steps, lr=args.lr, device=device)
+    save(model, out / "multitask.pt")
+
+    adapt = load_split("adapt_train", args.data_dir)
+    a_obs = torch.tensor(adapt["obs"], dtype=torch.float32)
+    a_act = torch.tensor(adapt["actions"], dtype=torch.float32)
+    model, ad_hist = fit(model, a_obs, a_act, steps=args.adapt_steps, lr=args.adapt_lr, device=device)
+    save(model, out / "adapted.pt")
+    (out / "policy.json").write_text(json.dumps(
+        {"predict_module": "baseline.predict", "multitask_checkpoint": "multitask.pt", "adapted_checkpoint": "adapted.pt"},
+        indent=2))
+    (out / "history.json").write_text(json.dumps({"args": vars(args), "device": device, "pretrain": pre_hist,
+                                                  "adapt": ad_hist}, indent=2))
+    print("pretrain loss:", [round(h["loss"], 4) for h in pre_hist[-5:]], "adapt loss:",
+          [round(h["loss"], 4) for h in ad_hist[-5:]])
 
 
 if __name__ == "__main__":

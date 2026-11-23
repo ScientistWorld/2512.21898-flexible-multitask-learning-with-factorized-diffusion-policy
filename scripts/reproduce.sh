@@ -1,14 +1,10 @@
 #!/bin/bash
+# Reproduce the reference end to end: DP baseline and FDP (seed 0), then the
+# development evaluation on the public validation split.
 set -euo pipefail
-
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-python -m data.synthetic_multitask --out data/generated
-python -m baseline.dp --epochs "${DP_EPOCHS:-80}" --out-dir checkpoints/dp
-python -m method.train_fdp \
-  --epochs "${FDP_EPOCHS:-80}" \
-  --adapt-epochs "${ADAPT_EPOCHS:-45}" \
-  --entropy-coeff "${FDP_ENTROPY_COEFF:-0.03}" \
-  --out-dir checkpoints/fdp
+python -m baseline.dp --out-dir checkpoints/dp --seed 0
+python -m method.train --out-dir checkpoints/fdp --seed 0
 bash scripts/evaluate.sh

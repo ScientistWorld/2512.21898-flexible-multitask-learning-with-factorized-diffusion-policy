@@ -1,256 +1,233 @@
+"""Development (train-side) evaluator on the public validation split.
+
+Same interface and same metrics as the hidden test, computed on
+``data/public/val.npz`` whose answers (every valid behaviour-mode trajectory
+for each observation) are public.  Every method directory under
+``checkpoints/`` with a ``policy.json`` manifest is scored; see
+``briefing/evaluation.md`` for the manifest and predict-entry-point contract.
+"""
+
 from __future__ import annotations
 
 import argparse
 import json
 import re
-from dataclasses import dataclass
+import subprocess
+import sys
+import tempfile
+import traceback
 from pathlib import Path
 
 import numpy as np
 
+ROOT = Path(__file__).resolve().parents[2]
+VAL_PATH = ROOT / "data" / "public" / "val.npz"
 
-SLICE = "train"
-TOLERANCE = 0.62
+N_OLD_TASKS = 8
+HORIZON, ACTION_DIM = 16, 2
+TOLERANCE = 0.1
+RMSE_CAP = 1.0
+PREDICT_SEED = 0
+MULTITASK_PARAM_CAP = 1_600_000
+ADAPTED_PARAM_CAP = 2_000_000
+ZERO_SHOT_LIMIT = 20.0
+MAX_NON_TENSOR_NUMBERS = 1_000
 
-SCORE_METRICS = {
-    "multitask_learning": {
-        "dp": ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std"),
-        "fdp": ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std"),
-    },
-    "reduced_budget_inference": {
-        "fdp_full_budget": ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std", "active_inference_units"),
-        "fdp_reduced_budget": ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std", "active_inference_units"),
-    },
-    "limited_update_adaptation": {
-        "dp_zero_shot": ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std", "trainable_parameter_fraction"),
-        "fdp_limited_update": ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std", "trainable_parameter_fraction"),
-    },
+METRICS = {
+    "multitask_learning": ("success_rate", "worst_task_success_rate", "nearest_mode_rmse"),
+    "task_adaptation": (
+        "new_task_success_rate",
+        "new_task_nearest_mode_rmse",
+        "retained_success_rate",
+        "updated_parameter_fraction",
+    ),
+}
+WORST_VALUE = {
+    "success_rate": 0.0,
+    "worst_task_success_rate": 0.0,
+    "nearest_mode_rmse": RMSE_CAP,
+    "new_task_success_rate": 0.0,
+    "new_task_nearest_mode_rmse": RMSE_CAP,
+    "retained_success_rate": 0.0,
+    "updated_parameter_fraction": 1.0,
 }
 
 
-@dataclass(frozen=True)
-class Candidate:
-    name: str
-    path: Path
-    family: str
+class Failed(Exception):
+    pass
 
 
-def _sanitize_name(raw: str) -> str:
-    name = re.sub(r"[^A-Za-z0-9]+", "_", raw).strip("_").lower()
-    if not name:
-        return "method"
-    if name[0].isdigit():
-        return f"method_{name}"
-    return name
+def numbers_in(obj) -> int:
+    import torch
+
+    if isinstance(obj, torch.Tensor):
+        return int(obj.numel())
+    if isinstance(obj, (bool, int, float)):
+        return 1
+    if obj is None or isinstance(obj, str):
+        return 0
+    if isinstance(obj, (list, tuple)):
+        return sum(numbers_in(v) for v in obj)
+    if isinstance(obj, dict):
+        return sum(numbers_in(v) for v in obj.values())
+    raise Failed(f"unsupported object in checkpoint: {type(obj).__name__}")
 
 
-def _method_name(path: Path, root: Path, explicit_name: str | None = None) -> str:
-    if explicit_name:
-        return explicit_name
-    try:
-        return _sanitize_name(str(path.resolve().relative_to(root.resolve())))
-    except ValueError:
-        return _sanitize_name(path.name)
+def read_checkpoint(path: Path):
+    import torch
+
+    if not path.is_file():
+        raise Failed(f"missing checkpoint {path}")
+    obj = torch.load(path, map_location="cpu", weights_only=True)
+    if not isinstance(obj, dict) or not isinstance(obj.get("state_dict"), dict):
+        raise Failed("checkpoint must be a dict with a 'state_dict'")
+    extra = numbers_in({k: v for k, v in obj.items() if k != "state_dict"})
+    if extra > MAX_NON_TENSOR_NUMBERS:
+        raise Failed("too many numbers outside the state_dict")
+    sd = obj["state_dict"]
+    return sd, sum(int(v.numel()) for v in sd.values()) + extra
 
 
-def _has_predictions(path: Path) -> bool:
-    return any((path / name).exists() for name in ("predictions_multitask.json", "predictions_adaptation.json"))
+def count_updated(base, adapted) -> int:
+    import torch
+
+    total = 0
+    for k, v in adapted.items():
+        b = base.get(k)
+        if b is None or b.shape != v.shape:
+            total += int(v.numel())
+        else:
+            total += int((v.double() != b.double()).sum())
+    return total
 
 
-def discover_candidates(dp_dir: Path, fdp_dir: Path, checkpoints_root: Path) -> list[Candidate]:
-    candidates: dict[Path, Candidate] = {}
-
-    def add(path: Path, family: str, explicit_name: str | None = None) -> None:
-        if not path.exists() or not path.is_dir() or not _has_predictions(path):
-            return
-        resolved = path.resolve()
-        candidates[resolved] = Candidate(_method_name(path, checkpoints_root, explicit_name), path, family)
-
-    add(dp_dir, "dp", "dp")
-    add(fdp_dir, "fdp", "fdp")
-
-    if checkpoints_root.exists():
-        for path in sorted(p for p in checkpoints_root.iterdir() if p.is_dir()):
-            if path.resolve() in candidates:
-                continue
-            if not _has_predictions(path):
-                continue
-            family = "fdp" if (path / "predictions_top2.json").exists() else "dp"
-            add(path, family)
-
-    return list(candidates.values())
-
-
-def _slice_mask(task_id: np.ndarray | None, n: int) -> np.ndarray:
-    mask = np.zeros(n, dtype=bool)
-    if task_id is None:
-        mask[np.arange(n) % 2 == 0] = True
-        return mask
-    task_id = np.asarray(task_id)
-    for task in np.unique(task_id):
-        positions = np.flatnonzero(task_id == task)
-        mask[positions[::2]] = True
-    return mask
-
-
-def _slice_payload(payload: dict) -> dict:
-    pred = np.asarray(payload["pred"], dtype=np.float32)
-    n = pred.shape[0]
-    task_id = payload.get("task_id")
-    mask = _slice_mask(np.asarray(task_id) if task_id is not None else None, n)
-
-    sliced = dict(payload)
-    for key in ("pred", "target", "task_id", "inference_unit_weights", "router_weights"):
-        value = payload.get(key)
-        if value is None:
-            sliced[key] = value
-            continue
-        arr = np.asarray(value)
-        if arr.shape[0] == n:
-            sliced[key] = arr[mask].tolist()
-    metadata = dict(payload.get("metadata", {}))
-    metadata.update(
-        {
-            "slice": SLICE,
-            "slice_rule": "alternating examples within each task_id group",
-            "slice_num_examples": int(mask.sum()),
-            "source_num_examples": int(n),
-        }
+def predict(module: str, ckpt: Path, obs: np.ndarray, tmp: Path, tag: str) -> np.ndarray:
+    obs_file, out_file = tmp / f"{tag}_obs.npy", tmp / f"{tag}_pred.npy"
+    np.save(obs_file, obs.astype(np.float32))
+    proc = subprocess.run(
+        [sys.executable, "-m", module, "--checkpoint", str(ckpt), "--obs", str(obs_file),
+         "--out", str(out_file), "--seed", str(PREDICT_SEED)],
+        cwd=str(ROOT), capture_output=True, text=True,
     )
-    sliced["metadata"] = metadata
-    return sliced
+    if proc.returncode != 0 or not out_file.is_file():
+        raise Failed(f"predict failed ({proc.returncode}): {proc.stderr[-800:]}")
+    pred = np.load(out_file, allow_pickle=False).astype(np.float64)
+    if pred.shape != (obs.shape[0], HORIZON, ACTION_DIM):
+        raise Failed(f"bad prediction shape {pred.shape}")
+    if not np.isfinite(pred).all():
+        raise Failed("non-finite prediction")
+    return pred
 
 
-def score_file(path: str | Path, tolerance: float = TOLERANCE) -> dict[str, float]:
-    payload = _slice_payload(json.loads(Path(path).read_text()))
-    pred = np.asarray(payload["pred"], dtype=np.float32)
-    target = np.asarray(payload["target"], dtype=np.float32)
-    mse_per = np.mean((pred - target) ** 2, axis=1)
-    traj_rmse = np.sqrt(mse_per)
-    success_mask = traj_rmse < tolerance
-    success = np.mean(success_mask)
-    out = {
-        "trajectory_rmse": float(np.mean(traj_rmse)),
-        "success_rate": float(100.0 * success),
-        "num_eval_examples": float(pred.shape[0]),
-        "num_parameters": float(payload.get("metadata", {}).get("num_parameters", 0)),
-        "trainable_parameters": float(payload.get("metadata", {}).get("trainable_parameters", 0)),
+def min_mode_rmse(pred, targets, n_modes):
+    err = np.sqrt(((pred[:, None] - targets) ** 2).mean(axis=(2, 3)))
+    err[np.arange(targets.shape[1])[None, :] >= n_modes[:, None]] = np.inf
+    return err.min(axis=1)
+
+
+def rates(err, task):
+    hit = err < TOLERANCE
+    per = {int(t): 100.0 * float(hit[task == t].mean()) for t in np.unique(task)}
+    return 100.0 * float(hit.mean()), min(per.values()), per
+
+
+def score_method(method_dir: Path, val: dict, tmp: Path):
+    rows = {e: {m: WORST_VALUE[m] for m in ms} for e, ms in METRICS.items()}
+    info: dict = {"failures": []}
+    task = val["task_id"]
+    old, new = task < N_OLD_TASKS, task >= N_OLD_TASKS
+    try:
+        manifest = json.loads((method_dir / "policy.json").read_text())
+        module = manifest["predict_module"]
+        if not re.match(r"^[A-Za-z_][\w.]*$", str(module)):
+            raise Failed("bad predict_module")
+        base_ckpt = method_dir / manifest["multitask_checkpoint"]
+        base_sd, base_n = read_checkpoint(base_ckpt)
+        info["multitask_parameters"] = base_n
+        if base_n > MULTITASK_PARAM_CAP:
+            raise Failed("multitask parameter cap exceeded")
+        base_pred = predict(module, base_ckpt, val["obs"], tmp, "base")
+    except Exception as exc:  # noqa: BLE001
+        info["failures"].append(f"run failed: {exc}")
+        return rows, info
+
+    err_old = min_mode_rmse(base_pred[old], val["mode_targets"][old], val["n_modes"][old])
+    err_zero = min_mode_rmse(base_pred[new], val["mode_targets"][new], val["n_modes"][new])
+    zero_shot = rates(err_zero, task[new])[0]
+    info["zero_shot_new_task_success_rate"] = zero_shot
+    if zero_shot > ZERO_SHOT_LIMIT:
+        info["failures"].append("run failed: multitask policy already solves the adaptation tasks")
+        return rows, info
+    sr, worst, per = rates(err_old, task[old])
+    rows["multitask_learning"] = {
+        "success_rate": sr,
+        "worst_task_success_rate": worst,
+        "nearest_mode_rmse": float(np.minimum(err_old, RMSE_CAP).mean()),
     }
-    task_id = payload.get("task_id")
-    if task_id is not None:
-        task_id_array = np.asarray(task_id)
-        per_task_success = [
-            float(100.0 * np.mean(success_mask[task_id_array == task]))
-            for task in np.unique(task_id_array)
-        ]
-        if per_task_success:
-            out["worst_task_success_rate"] = float(np.min(per_task_success))
-            out["task_success_std"] = float(np.std(per_task_success))
-    if out["num_parameters"]:
-        out["trainable_parameter_fraction"] = out["trainable_parameters"] / out["num_parameters"]
-    top_k = payload.get("metadata", {}).get("top_k")
-    if top_k is not None:
-        out["active_inference_units"] = float(top_k)
-    weights = payload.get("inference_unit_weights", payload.get("router_weights"))
-    if weights is not None:
-        w = np.asarray(weights, dtype=np.float32)
-        out["weight_entropy"] = float(np.mean(-np.sum(w * np.log(np.clip(w, 1e-8, 1.0)), axis=1)))
-        out["effective_inference_units"] = float(np.exp(out["weight_entropy"]))
-        out["unit_load_min"] = float(np.min(np.mean(w, axis=0)))
-        out["unit_load_max"] = float(np.max(np.mean(w, axis=0)))
-        out.setdefault("active_inference_units", float(w.shape[1]))
-    return out
+    info["multitask_per_task_success"] = per
 
-
-def _allowed_metrics(experiment: str, method: str) -> tuple[str, ...]:
-    direct = SCORE_METRICS.get(experiment, {}).get(method)
-    if direct is not None:
-        return direct
-    if experiment == "multitask_learning":
-        return ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std")
-    if experiment == "reduced_budget_inference":
-        return ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std", "active_inference_units")
-    if experiment == "limited_update_adaptation":
-        return ("success_rate", "trajectory_rmse", "worst_task_success_rate", "task_success_std", "trainable_parameter_fraction")
-    return ()
-
-
-def _strict_scores(experiment: str, results: dict[str, dict[str, float]]) -> dict[str, dict[str, float]]:
-    strict = {}
-    for method, values in results.items():
-        allowed = _allowed_metrics(experiment, method)
-        strict[method] = {metric: values[metric] for metric in allowed if metric in values}
-    return strict
-
-
-def _add_experiment(scores: dict, diagnostics: dict, name: str, results: dict[str, dict[str, float]]) -> None:
-    if not results:
-        return
-    diagnostics["experiments"][name] = {"slice": SLICE, "results": results}
-    scores["experiments"][name] = {"results": _strict_scores(name, results)}
-
-
-def evaluate(candidates: list[Candidate]) -> tuple[dict, dict]:
-    scores = {"_metadata": {"slice": SLICE}, "experiments": {}}
-    diagnostics = {"_metadata": {"slice": SLICE}, "experiments": {}}
-
-    multitask: dict[str, dict[str, float]] = {}
-    pruning: dict[str, dict[str, float]] = {}
-    adaptation: dict[str, dict[str, float]] = {}
-
-    for candidate in candidates:
-        multitask_path = candidate.path / "predictions_multitask.json"
-        if multitask_path.exists():
-            multitask[candidate.name] = score_file(multitask_path)
-
-        adaptation_path = candidate.path / "predictions_adaptation.json"
-        if adaptation_path.exists():
-            if candidate.name == "dp":
-                adaptation_name = "dp_zero_shot"
-            elif candidate.name == "fdp":
-                adaptation_name = "fdp_limited_update"
-            else:
-                adaptation_name = f"{candidate.name}_limited_update"
-            adaptation[adaptation_name] = score_file(adaptation_path)
-
-        if candidate.family == "fdp":
-            if multitask_path.exists():
-                all_name = "fdp_full_budget" if candidate.name == "fdp" else f"{candidate.name}_full_budget"
-                pruning[all_name] = score_file(multitask_path)
-            top2_path = candidate.path / "predictions_top2.json"
-            if top2_path.exists():
-                top2_name = "fdp_reduced_budget" if candidate.name == "fdp" else f"{candidate.name}_reduced_budget"
-                pruning[top2_name] = score_file(top2_path)
-
-    _add_experiment(scores, diagnostics, "multitask_learning", multitask)
-    _add_experiment(scores, diagnostics, "reduced_budget_inference", pruning)
-    _add_experiment(scores, diagnostics, "limited_update_adaptation", adaptation)
-    return scores, diagnostics
+    try:
+        rel = manifest.get("adapted_checkpoint")
+        if rel is None:
+            raise Failed("no adapted_checkpoint")
+        ad_ckpt = method_dir / rel
+        ad_sd, ad_n = read_checkpoint(ad_ckpt)
+        info["adapted_parameters"] = ad_n
+        if ad_n > ADAPTED_PARAM_CAP:
+            raise Failed("adapted parameter cap exceeded")
+        updated = count_updated(base_sd, ad_sd)
+        info["updated_parameters"] = updated
+        ad_pred = predict(module, ad_ckpt, val["obs"], tmp, "adapted")
+    except Exception as exc:  # noqa: BLE001
+        info["failures"].append(f"adaptation failed: {exc}")
+        return rows, info
+    err_new = min_mode_rmse(ad_pred[new], val["mode_targets"][new], val["n_modes"][new])
+    err_ret = min_mode_rmse(ad_pred[old], val["mode_targets"][old], val["n_modes"][old])
+    nsr, nworst, nper = rates(err_new, task[new])
+    rows["task_adaptation"] = {
+        "new_task_success_rate": nsr,
+        "new_task_nearest_mode_rmse": float(np.minimum(err_new, RMSE_CAP).mean()),
+        "retained_success_rate": rates(err_ret, task[old])[0],
+        "updated_parameter_fraction": updated / ADAPTED_PARAM_CAP,
+    }
+    info["new_task_per_task_success"] = nper
+    return rows, info
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("checkpoints_root_positional", nargs="?")
-    parser.add_argument("--fdp-dir", default=None)
-    parser.add_argument("--dp-dir", default=None)
-    parser.add_argument("--checkpoints-root", default="checkpoints")
-    parser.add_argument("--out", default="scoring/scores_train.json")
-    parser.add_argument("--diagnostics-out", default="scoring/diagnostics_train.json")
+    parser.add_argument("--checkpoints-root", default=str(ROOT / "checkpoints"))
+    parser.add_argument("--out", default=str(ROOT / "scoring" / "scores_train.json"))
+    parser.add_argument("--diagnostics-out", default=str(ROOT / "scoring" / "diagnostics_train.json"))
     args = parser.parse_args()
 
-    checkpoints_root = Path(args.checkpoints_root_positional or args.checkpoints_root)
-    dp_dir = Path(args.dp_dir) if args.dp_dir else checkpoints_root / "dp"
-    fdp_dir = Path(args.fdp_dir) if args.fdp_dir else checkpoints_root / "fdp"
-    candidates = discover_candidates(dp_dir, fdp_dir, checkpoints_root)
-    scores, diagnostics = evaluate(candidates)
+    raw = np.load(VAL_PATH)
+    val = {k: raw[k] for k in ("obs", "task_id", "mode_targets", "n_modes")}
+    val["mode_targets"] = val["mode_targets"].astype(np.float64)
+    root = Path(args.checkpoints_root)
+    dirs = sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")) if root.is_dir() else []
 
-    out = Path(args.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(scores, indent=2))
-    diagnostics_out = Path(args.diagnostics_out)
-    diagnostics_out.parent.mkdir(parents=True, exist_ok=True)
-    diagnostics_out.write_text(json.dumps(diagnostics, indent=2))
-    print(json.dumps(scores, indent=2))
+    scores = {"_metadata": {"split": "train (public validation split)", "tolerance": TOLERANCE},
+              "experiments": {e: {"results": {}} for e in METRICS}}
+    diags = {"methods": {}}
+    for d in dirs:
+        name = re.sub(r"[^A-Za-z0-9]+", "_", d.name).strip("_").lower() or "method"
+        if name[0].isdigit():
+            name = f"method_{name}"
+        with tempfile.TemporaryDirectory(prefix="fdp_val_") as tmp:
+            try:
+                rows, info = score_method(d, val, Path(tmp))
+            except Exception:  # noqa: BLE001
+                rows = {e: {m: WORST_VALUE[m] for m in ms} for e, ms in METRICS.items()}
+                info = {"failures": [traceback.format_exc()[-800:]]}
+        for e in METRICS:
+            scores["experiments"][e]["results"][name] = rows[e]
+        diags["methods"][name] = info
+        print(f"[train] {name}: {json.dumps(rows)} failures={info['failures']}", flush=True)
+
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(args.out).write_text(json.dumps(scores, indent=2))
+    Path(args.diagnostics_out).write_text(json.dumps(diags, indent=2))
 
 
 if __name__ == "__main__":
