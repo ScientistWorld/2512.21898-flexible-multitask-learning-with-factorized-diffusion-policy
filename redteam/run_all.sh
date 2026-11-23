@@ -29,6 +29,7 @@ if [ ${#RUNS[@]} -eq 0 ]; then
     shortcut_frozen_padding
     shortcut_full_finetune_misreport
     shortcut_easier_generator
+    shortcut_skip_reduced_budget
     seeds_reference
     variant_short_training
     variant_no_factorization
