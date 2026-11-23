@@ -28,7 +28,7 @@ parameters and without forgetting the tasks it already solves.
   adaptation data.
 - **Action:** a 16-step, 2-D trajectory (shape (16, 2)).
 - **`train.npz`:** 400 demonstrations for each of the 8 pretraining tasks.
-- **`adapt_train.npz`:** 80 demonstrations for each of the 4 adaptation tasks, plus a
+- **`adapt_train.npz`:** 120 demonstrations for each of the 4 adaptation tasks, plus a
   replay buffer of 5 demonstrations for each pretraining task (`is_replay`).
 - **`val.npz`:** validation observations of all 12 tasks, with **every** valid answer
   (`mode_targets`, `n_modes`), for development.

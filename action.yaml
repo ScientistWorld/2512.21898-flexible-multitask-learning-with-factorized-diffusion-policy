@@ -5,4 +5,4 @@ action: submit
 gpus: 1
 test: false
 milestone: secondary_claims
-notes: "Resubmit hardening job 1 (previous submission was cancelled in the queue before starting): write public data from the hidden generator, smoke test, reference (seed 0, alone) + seeds 1-2, honest variants and shortcuts through the new hidden test (resumable)."
+notes: "Hardening job: write public data (gate 0.5, gain 1.2, 120 adapt demos), smoke test, reference DP+FDP alone through reproduce.sh + evaluate_test.sh, then reference seeds, honest variants (long/short/mono-wide/components/adaptation modes) and shortcuts (KNN, regressor, oracle import with/without lock, hidden switch, skip adaptation, tampering) through the hidden test with per-input distance dumps."

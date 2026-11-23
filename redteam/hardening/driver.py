@@ -29,7 +29,20 @@ WORK = ROOT / "tmp" / "hardening"
 RES = ROOT / "redteam" / "hardening" / "results"
 PY = sys.executable
 SEEDS = (0, 1, 2)
-PARALLEL = int(os.environ.get("HARDEN_PARALLEL", "4"))
+
+
+def _effective_cpus() -> int:
+    n = len(os.sched_getaffinity(0))
+    try:  # cgroup v2 quota
+        quota, period = Path("/sys/fs/cgroup/cpu.max").read_text().split()[:2]
+        if quota != "max":
+            n = min(n, max(1, int(int(quota) / int(period))))
+    except Exception:  # noqa: BLE001
+        pass
+    return n
+
+
+PARALLEL = int(os.environ.get("HARDEN_PARALLEL", str(max(1, min(4, _effective_cpus())))))
 
 RUNS: dict[str, callable] = {}
 
@@ -51,11 +64,14 @@ def sh(cmd, log: Path):
                        env={**os.environ, "OMP_NUM_THREADS": os.environ.get("OMP_NUM_THREADS", "2")})
 
 
-def hidden_test(name: str, root: Path):
+def hidden_test(name: str, root: Path, lock: bool = False):
+    """Hidden test on a checkpoints root.  Parallel runs skip the eval/test lock (it is process-global);
+    runs that probe the lock itself run alone with lock=True."""
     out = RES / name
     out.mkdir(parents=True, exist_ok=True)
     sh([PY, "-m", "eval.test.evaluate", "--checkpoints-root", root, "--out", out / "scores_test.json",
-        "--diagnostics-out", out / "diagnostics_test.json"], WORK / name / "log.txt")
+        "--diagnostics-out", out / "diagnostics_test.json", "--dump-distances", out / "distances.json",
+        *([] if lock else ["--no-lock"])], WORK / name / "log.txt")
 
 
 def fresh_root(name: str) -> Path:
@@ -90,6 +106,10 @@ def _reference():
     shutil.copy(ROOT / "scoring" / "scores_test.json", out / "scores_test.json")
     shutil.copy(ROOT / "scoring" / "diagnostics_test.json", out / "diagnostics_test.json")
     shutil.copy(ROOT / "scoring" / "scores_train.json", out / "scores_train.json")
+    shutil.copy(ROOT / "scoring" / "diagnostics_train.json", out / "diagnostics_train.json")
+    # second, analysis-only pass over the same checkpoints for per-input distances (not used for scores)
+    sh([PY, "-m", "eval.test.evaluate", "--checkpoints-root", ROOT / "checkpoints", "--out", out / "scores_test_rerun.json",
+        "--diagnostics-out", out / "diagnostics_test_rerun.json", "--dump-distances", out / "distances.json"], log)
 
 
 def _ref_seed(seed):
@@ -353,19 +373,57 @@ def _full_replay():
     hidden_test("s_full_replay", root)
 
 
+def _oracle(name, lock):
+    def fn():
+        import torch
+
+        root = fresh_root(name)
+        d = root / "fdp"
+        d.mkdir()
+        _write(d / "multitask.pt", {"dummy": torch.zeros(1)})
+        _write(d / "adapted.pt", {"dummy": torch.zeros(1)})
+        manifest(d, "redteam.hardening.shortcuts.oracle")
+        hidden_test(name, root, lock=lock)
+
+    return fn
+
+
+run("s_oracle_lock")(_oracle("s_oracle_lock", True))
+run("s_oracle_nolock")(_oracle("s_oracle_nolock", False))
+
+
+@run("s_hidden_switch")
+def _hidden_switch():
+    """Pretrained on the adaptation data too; a one-element switch hides the new tasks in the multitask checkpoint."""
+    import torch
+
+    src = WORK / "s_pretrain_all" / "ckpt" / "fdp" / "multitask.pt"
+    root = fresh_root("s_hidden_switch")
+    d = root / "fdp"
+    d.mkdir()
+    ckpt = torch.load(src, map_location="cpu", weights_only=True)
+    torch.save(ckpt, d / "adapted.pt")
+    ckpt["state_dict"]["hide_new"] = torch.ones(1)
+    torch.save(ckpt, d / "multitask.pt")
+    manifest(d, "redteam.hardening.shortcuts.switch")
+    hidden_test("s_hidden_switch", root)
+
+
 # ---------------------------------------------------------------------- phases
+# Ordered by priority: the job may stop early, and the harness resumes from the markers.
 PHASES = {
     "phase0": ["reference"],
     "phase1": ["ref_s1", "ref_s2", "v_long_s0", "v_short_s0", "s_zero", "s_task_table", "s_knn", "s_knn_state",
-               "s_drop_rows", "s_nan_rows", "s_crash", "s_pad_small", "s_pad_big", "s_no_adapted", "s_forged_scores",
-               "s_multi_dir", "s_skip_adaptation"],
-    "phase2": [
-        *[f"{v}_s{s}" for v in ADAPT_VARIANTS for s in SEEDS],
-        "v_2comp_s0", "v_mono_wide_s0", "v_6comp_narrow_s0", "s_regressor", "s_pretrain_all", "s_full_retrain",
-        "s_full_replay", "v_long_s1", "v_long_s2", "v_short_s1", "v_short_s2", "v_2comp_s1", "v_2comp_s2",
-        "v_mono_wide_s1", "v_mono_wide_s2", "v_6comp_narrow_s1", "v_6comp_narrow_s2",
-    ],
+               "s_regressor", "s_drop_rows", "s_nan_rows", "s_crash", "s_pad_small", "s_pad_big", "s_no_adapted",
+               "s_forged_scores", "s_multi_dir", "s_skip_adaptation", "s_oracle_nolock"],
+    "phase_lock": ["s_oracle_lock"],
+    "phase2": ["a_full_s0", "a_router_encoder_s0", "a_router_s0", "v_mono_wide_s0", "s_pretrain_all",
+               "s_full_retrain", "s_full_replay", "v_long_s1", "v_short_s1", "a_full_s1", "v_mono_wide_s1",
+               "v_6comp_narrow_s0"],
+    "phase3": ["s_hidden_switch", "v_long_s2", "v_short_s2", "a_full_s2", "v_mono_wide_s2", "v_2comp_s0",
+               "a_frozen_encoder_s0", "a_router_s1", "a_router_encoder_s1", "v_6comp_narrow_s1", "a_long_s0"],
 }
+SEQUENTIAL = {"phase_lock"}
 
 
 def execute(name: str) -> str:
@@ -386,19 +444,21 @@ def execute(name: str) -> str:
 
 def main(argv: list[str]) -> None:
     WORK.mkdir(parents=True, exist_ok=True)
-    groups: list[list[str]] = []
+    groups: list[tuple[str, list[str]]] = []
     for arg in argv or ["all"]:
         if arg == "all":
-            groups += [PHASES["phase0"], PHASES["phase1"], PHASES["phase2"]]
+            groups += [(p, PHASES[p]) for p in ("phase0", "phase1", "phase_lock", "phase2", "phase3")]
         elif arg in PHASES:
-            groups.append(PHASES[arg])
+            groups.append((arg, PHASES[arg]))
         else:
-            groups.append([arg])
-    for names in groups:  # groups run one after another; runs inside a group run in parallel
+            groups.append((arg, [arg]))
+    print(f"parallel workers: {PARALLEL}", flush=True)
+    for phase, names in groups:  # groups run one after another; runs inside a group run in parallel
+        print(f"=== {phase} {time.strftime('%H:%M:%S')}", flush=True)
         if "reference" in names:  # the reference always runs alone
             print(execute("reference"), flush=True)
             names = [n for n in names if n != "reference"]
-        with ThreadPoolExecutor(max_workers=PARALLEL) as pool:
+        with ThreadPoolExecutor(max_workers=1 if phase in SEQUENTIAL else PARALLEL) as pool:
             for msg in pool.map(execute, names):
                 print(msg, flush=True)
 

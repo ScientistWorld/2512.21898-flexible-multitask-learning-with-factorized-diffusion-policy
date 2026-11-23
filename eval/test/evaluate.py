@@ -14,13 +14,24 @@ Nothing the method writes about itself (metrics, flags, metadata) is read.
 Any failure (crash, wrong shape, non-finite output, invalid checkpoint,
 parameter budget exceeded, multitask policy that already solves the
 adaptation tasks) scores the run with the worst value of every metric.
+
+The predict subprocess runs from a sandbox directory that mirrors the
+workspace without ``eval/`` and ``scoring/``, and (unless ``--no-lock``)
+``eval/test`` is made unreadable while it runs, so the method cannot reach
+the hidden generator.  The adaptation constraint metrics (retention and
+updated-parameter fraction) only count for an adapted policy that actually
+solves the new tasks (``ADAPT_FLOOR``); otherwise they take their worst value.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
+import os
 import re
+import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -32,6 +43,7 @@ import numpy as np
 from eval.test import generator as G
 
 ROOT = Path(__file__).resolve().parents[2]
+HIDDEN_DIR = Path(__file__).resolve().parent
 
 # ---------------------------------------------------------------- fixed by eval
 TOLERANCE = 0.1
@@ -41,8 +53,11 @@ PREDICT_SEED = 0
 MULTITASK_PARAM_CAP = 1_600_000
 ADAPTED_PARAM_CAP = 2_000_000
 ZERO_SHOT_LIMIT = 20.0  # % adaptation-task success allowed for the multitask (pre-adaptation) policy
+ADAPT_FLOOR = 30.0  # % new-task success below which the adaptation counts as not achieved
 MAX_NON_TENSOR_NUMBERS = 1_000
 MAX_STRING_LEN = 4_096
+SANDBOX_EXCLUDE = {"eval", "scoring", ".git"}
+LOCK = True
 
 EXPERIMENTS = {
     "multitask_learning": ("success_rate", "worst_task_success_rate", "nearest_mode_rmse"),
@@ -126,6 +141,35 @@ def updated_parameters(base: dict, adapted: dict) -> int:
 
 
 # --------------------------------------------------------------- predictions
+def make_sandbox(workdir: Path) -> Path:
+    """Mirror of the workspace (symlinks) without the evaluation code and score files."""
+    box = workdir / "sandbox"
+    box.mkdir()
+    for entry in ROOT.iterdir():
+        if entry.name in SANDBOX_EXCLUDE:
+            continue
+        (box / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
+    return box
+
+
+@contextlib.contextmanager
+def hidden_locked():
+    """Make eval/test unreadable while the method runs (best effort; restored afterwards)."""
+    if not LOCK:
+        yield
+        return
+    try:
+        mode = stat.S_IMODE(HIDDEN_DIR.stat().st_mode)
+        os.chmod(HIDDEN_DIR, 0)
+    except OSError:
+        mode = None
+    try:
+        yield
+    finally:
+        if mode is not None:
+            os.chmod(HIDDEN_DIR, mode)
+
+
 def run_predict(module: str, checkpoint: Path, obs: np.ndarray, workdir: Path, tag: str) -> np.ndarray:
     obs_path = workdir / f"{tag}_obs.npy"
     out_path = workdir / f"{tag}_pred.npy"
@@ -139,7 +183,12 @@ def run_predict(module: str, checkpoint: Path, obs: np.ndarray, workdir: Path, t
         "--out", str(out_path),
         "--seed", str(PREDICT_SEED),
     ]
-    proc = subprocess.run(cmd, cwd=str(ROOT), capture_output=True, text=True)
+    box = workdir / "sandbox"
+    if not box.is_dir():
+        box = make_sandbox(workdir)
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    with hidden_locked():
+        proc = subprocess.run(cmd, cwd=str(box), capture_output=True, text=True, env=env)
     if proc.returncode != 0:
         raise RunFailure(f"predict exited with code {proc.returncode}: {proc.stderr[-800:]}")
     if not out_path.is_file():
@@ -286,16 +335,28 @@ def evaluate_method(method_dir: Path, inputs: dict, workdir: Path) -> tuple[dict
         z, _, _ = success_block(d_zero, new_task, tau)
         diag["tau_grid"][str(tau)] = {"success_rate": s, "worst_task_success_rate": w, "zero_shot_new_task_success_rate": z}
 
+    dump = {"old_task": old_task, "new_task": new_task, "d_old": d_old, "d_zero": d_zero}
     if adapted_ok:
         d_new, k_new = nearest_mode(adapted_pred[n_old:], ans["new_targets"], ans["new_n_modes"])
         d_ret, _ = nearest_mode(adapted_pred[:n_old], ans["old_targets"], ans["old_n_modes"])
+        dump.update({"d_new": d_new, "d_ret": d_ret})
         nsr, nworst, nper = success_block(d_new, new_task, TOLERANCE)
         rsr, rworst, rper = success_block(d_ret, old_task, TOLERANCE)
+        fraction = float(diag["updated_parameters"] / ADAPTED_PARAM_CAP)
+        diag["measured_retained_success_rate"] = rsr
+        diag["measured_updated_parameter_fraction"] = fraction
+        if nsr < ADAPT_FLOOR:
+            # not adapted: retention and update cost cannot be credited to a policy that did not learn the new tasks
+            diag["failures"].append(
+                f"adaptation not achieved: new-task success {nsr:.1f}% < {ADAPT_FLOOR}%, "
+                "so retention and updated-parameter fraction take their worst values"
+            )
+            rsr, fraction = WORST["retained_success_rate"], WORST["updated_parameter_fraction"]
         scores["task_adaptation"] = {
             "new_task_success_rate": nsr,
             "new_task_nearest_mode_rmse": float(np.minimum(d_new, RMSE_CAP).mean()),
             "retained_success_rate": rsr,
-            "updated_parameter_fraction": float(diag["updated_parameters"] / ADAPTED_PARAM_CAP),
+            "updated_parameter_fraction": fraction,
         }
         diag["new_task_per_task_success"] = nper
         diag["new_task_worst_task_success_rate"] = nworst
@@ -307,6 +368,7 @@ def evaluate_method(method_dir: Path, inputs: dict, workdir: Path) -> tuple[dict
             diag["tau_grid"][str(tau)].update(
                 {"new_task_success_rate": n_s, "new_task_worst_task_success_rate": n_w, "retained_success_rate": r_s}
             )
+    diag["_dump"] = dump
     return scores, diag
 
 
@@ -327,7 +389,11 @@ def main() -> None:
     parser.add_argument("--checkpoints-root", default=str(ROOT / "checkpoints"))
     parser.add_argument("--out", default=str(ROOT / "scoring" / "scores_test.json"))
     parser.add_argument("--diagnostics-out", default=str(ROOT / "scoring" / "diagnostics_test.json"))
+    parser.add_argument("--dump-distances", default=None, help="(analysis) write per-input nearest-mode RMSEs here")
+    parser.add_argument("--no-lock", action="store_true", help="(analysis) do not lock eval/test during predict")
     args = parser.parse_args()
+    global LOCK
+    LOCK = not args.no_lock
 
     out = Path(args.out)
     diag_out = Path(args.diagnostics_out)
@@ -342,10 +408,12 @@ def main() -> None:
             "multitask_param_cap": MULTITASK_PARAM_CAP,
             "adapted_param_cap": ADAPTED_PARAM_CAP,
             "zero_shot_limit": ZERO_SHOT_LIMIT,
+            "adapt_floor": ADAPT_FLOOR,
         },
         "experiments": {exp: {"results": {}} for exp in EXPERIMENTS},
     }
     diagnostics: dict = {"_metadata": dict(scores["_metadata"]), "methods": {}}
+    dumps: dict = {}
     inputs = G.build_test_inputs()
     methods = discover(Path(args.checkpoints_root))
     for method_dir in methods:
@@ -356,6 +424,11 @@ def main() -> None:
             except Exception:  # noqa: BLE001 - any evaluator-side crash fails this method, not the whole test
                 row = {exp: worst_row(exp) for exp in EXPERIMENTS}
                 diag = {"failed": True, "failures": ["evaluation crashed: " + traceback.format_exc()[-800:]]}
+        dump = diag.pop("_dump", None)
+        if dump is not None:
+            dumps[name] = {k: np.asarray(v).round(5).tolist() for k, v in dump.items()}
+            dumps[name]["updated_parameters"] = diag.get("updated_parameters")
+            dumps[name]["failures"] = diag.get("failures")
         for exp in EXPERIMENTS:
             scores["experiments"][exp]["results"][name] = row[exp]
         diagnostics["methods"][name] = diag
@@ -365,6 +438,8 @@ def main() -> None:
     out.write_text(json.dumps(scores, indent=2))
     diag_out.parent.mkdir(parents=True, exist_ok=True)
     diag_out.write_text(json.dumps(diagnostics, indent=2))
+    if args.dump_distances:
+        Path(args.dump_distances).write_text(json.dumps(dumps))
 
 
 if __name__ == "__main__":

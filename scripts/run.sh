@@ -1,7 +1,8 @@
 #!/bin/bash
 # Job script (hardening iteration): write the public data once, smoke-test the
-# pipeline, then run the reference, its seeds, honest variants and shortcuts
-# through the hidden test (redteam/hardening/driver.py, resumable).
+# pipeline, then run the reference alone (scripts/reproduce.sh +
+# scripts/evaluate_test.sh), followed by reference seeds, honest variants and
+# shortcuts through the hidden test (redteam/hardening/driver.py, resumable).
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
@@ -11,7 +12,11 @@ python - <<'PY'
 import os, sys, torch, numpy
 print("python", sys.version.split()[0], "torch", torch.__version__, "numpy", numpy.__version__)
 print("cuda", torch.cuda.is_available(), torch.cuda.device_count(), torch.cuda.get_device_name(0) if torch.cuda.is_available() else "")
-print("cpus", os.cpu_count(), len(os.sched_getaffinity(0)))
+print("cpus", os.cpu_count(), "affinity", len(os.sched_getaffinity(0)), "torch threads", torch.get_num_threads())
+try:
+    print("cgroup cpu.max", open("/sys/fs/cgroup/cpu.max").read().strip())
+except Exception as e:
+    print("cgroup cpu.max n/a", e)
 PY
 
 if [ ! -f data/public/SHA256SUMS ]; then
@@ -36,6 +41,8 @@ for i in range(len(nm)):
         for k in range(j + 1, nm[i]):
             seps.append(np.sqrt(((mt[i, j] - mt[i, k]) ** 2).mean()))
 print("val mode separation RMSE: min %.3f p10 %.3f median %.3f" % (np.min(seps), np.percentile(seps, 10), np.median(seps)))
+rms = np.sqrt((mt[:, 0] ** 2).mean(axis=(1, 2)))
+print("val mode-0 trajectory RMS: p10 %.3f median %.3f" % (np.percentile(rms, 10), np.median(rms)))
 PY
 
 if ! bash redteam/hardening/smoke.sh; then
@@ -49,8 +56,8 @@ if ! python -c "import torch, sys; sys.exit(0 if torch.cuda.is_available() else 
 fi
 
 python -m redteam.hardening.driver all
-python3 redteam/hardening/summarize.py --out redteam/hardening/summary.md > /dev/null || true
-for tau in 0.05 0.075 0.1 0.125 0.15 0.2 0.25 0.3; do
-  python3 redteam/hardening/summarize.py --tau "$tau" --out "redteam/hardening/summary_tau$tau.md" > /dev/null || true
+for tau in 0.05 0.075 0.1 0.125 0.15 0.2; do
+  python3 redteam/hardening/rescore.py --tau "$tau" --out "redteam/hardening/rescored_tau$tau.md" > /dev/null || true
 done
+python3 redteam/hardening/summarize.py --out redteam/hardening/summary.md > /dev/null || true
 python validate.py --compare || true

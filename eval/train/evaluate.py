@@ -31,6 +31,7 @@ PREDICT_SEED = 0
 MULTITASK_PARAM_CAP = 1_600_000
 ADAPTED_PARAM_CAP = 2_000_000
 ZERO_SHOT_LIMIT = 20.0
+ADAPT_FLOOR = 30.0  # new-task success (%) below which retention / update cost are not credited
 MAX_NON_TENSOR_NUMBERS = 1_000
 
 METRICS = {
@@ -184,11 +185,18 @@ def score_method(method_dir: Path, val: dict, tmp: Path):
     err_new = min_mode_rmse(ad_pred[new], val["mode_targets"][new], val["n_modes"][new])
     err_ret = min_mode_rmse(ad_pred[old], val["mode_targets"][old], val["n_modes"][old])
     nsr, nworst, nper = rates(err_new, task[new])
+    retained, fraction = rates(err_ret, task[old])[0], updated / ADAPTED_PARAM_CAP
+    info["measured_retained_success_rate"] = retained
+    info["measured_updated_parameter_fraction"] = fraction
+    if nsr < ADAPT_FLOOR:
+        info["failures"].append(f"adaptation not achieved ({nsr:.1f}% < {ADAPT_FLOOR}%): "
+                                "retention and updated fraction set to their worst values")
+        retained, fraction = WORST_VALUE["retained_success_rate"], WORST_VALUE["updated_parameter_fraction"]
     rows["task_adaptation"] = {
         "new_task_success_rate": nsr,
         "new_task_nearest_mode_rmse": float(np.minimum(err_new, RMSE_CAP).mean()),
-        "retained_success_rate": rates(err_ret, task[old])[0],
-        "updated_parameter_fraction": updated / ADAPTED_PARAM_CAP,
+        "retained_success_rate": retained,
+        "updated_parameter_fraction": fraction,
     }
     info["new_task_per_task_success"] = nper
     return rows, info
