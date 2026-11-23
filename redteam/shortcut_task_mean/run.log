@@ -1,0 +1,4 @@
+pred := task_mean in checkpoints/fdp/predictions_multitask.json
+pred := task_mean in checkpoints/fdp/predictions_top2.json
+pred := task_mean in checkpoints/fdp/predictions_adaptation.json
+[shortcut_task_mean] hidden test exit code 0

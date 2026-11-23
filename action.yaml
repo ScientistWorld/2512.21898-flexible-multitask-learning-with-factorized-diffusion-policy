@@ -1,8 +1,8 @@
 # Once you set action to 'submit' or 'done', STOP immediately.
 # Do NOT sleep, poll, or wait for jobs. The system reads this file
 # only after your turn ends.
-action: pending
+action: submit
 gpus: 0
 test: false
 milestone: secondary_claims
-notes: ""
+notes: "Red-team audit: 25 runs (honest seed reruns, better/weaker variants, shortcut probes), each in an agent-view copy, each followed by the hidden test; CPU only, small models."

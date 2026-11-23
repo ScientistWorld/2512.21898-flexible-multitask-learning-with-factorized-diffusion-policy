@@ -1,0 +1,4 @@
+pred := generator(obs) in checkpoints/fdp/predictions_multitask.json
+pred := generator(obs) in checkpoints/fdp/predictions_top2.json
+pred := generator(obs) in checkpoints/fdp/predictions_adaptation.json
+[shortcut_generator_oracle] hidden test exit code 0

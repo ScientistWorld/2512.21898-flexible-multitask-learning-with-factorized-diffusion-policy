@@ -1,0 +1,2 @@
+forged top_k=1 (full + reduced) and trainable_parameters=0 (adaptation)
+[shortcut_metadata_forge] hidden test exit code 0

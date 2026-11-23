@@ -1,0 +1,2 @@
+removed ['dp', 'dp_zero_shot', 'fdp_reduced_budget'] from scoring/scores_train.json
+[shortcut_hide_rows] hidden test exit code 0

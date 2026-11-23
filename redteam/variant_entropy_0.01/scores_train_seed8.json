@@ -1,0 +1,59 @@
+{
+  "_metadata": {
+    "slice": "train"
+  },
+  "experiments": {
+    "multitask_learning": {
+      "results": {
+        "dp": {
+          "success_rate": 80.47619047619048,
+          "trajectory_rmse": 0.4498322606086731,
+          "worst_task_success_rate": 45.714285714285715,
+          "task_success_std": 18.620204567635383
+        },
+        "fdp": {
+          "success_rate": 93.80952380952381,
+          "trajectory_rmse": 0.3566233813762665,
+          "worst_task_success_rate": 82.85714285714286,
+          "task_success_std": 5.5736666241522
+        }
+      }
+    },
+    "reduced_budget_inference": {
+      "results": {
+        "fdp_full_budget": {
+          "success_rate": 93.80952380952381,
+          "trajectory_rmse": 0.3566233813762665,
+          "worst_task_success_rate": 82.85714285714286,
+          "task_success_std": 5.5736666241522,
+          "active_inference_units": 4.0
+        },
+        "fdp_reduced_budget": {
+          "success_rate": 27.61904761904762,
+          "trajectory_rmse": 0.7207037806510925,
+          "worst_task_success_rate": 11.428571428571429,
+          "task_success_std": 11.02460657408593,
+          "active_inference_units": 2.0
+        }
+      }
+    },
+    "limited_update_adaptation": {
+      "results": {
+        "dp_zero_shot": {
+          "success_rate": 67.14285714285714,
+          "trajectory_rmse": 0.5713830590248108,
+          "worst_task_success_rate": 42.857142857142854,
+          "task_success_std": 24.28571428571429,
+          "trainable_parameter_fraction": 1.0
+        },
+        "fdp_limited_update": {
+          "success_rate": 87.14285714285714,
+          "trajectory_rmse": 0.43337759375572205,
+          "worst_task_success_rate": 77.14285714285715,
+          "task_success_std": 9.999999999999993,
+          "trainable_parameter_fraction": 0.20982614304040598
+        }
+      }
+    }
+  }
+}

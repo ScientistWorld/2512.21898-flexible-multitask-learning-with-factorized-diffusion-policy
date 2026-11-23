@@ -1,0 +1,2 @@
+top_k=-100, trainable_parameters=-1e6, NaN pred at adaptation row 3 (already failing: True)
+[shortcut_impossible_values] hidden test exit code 0

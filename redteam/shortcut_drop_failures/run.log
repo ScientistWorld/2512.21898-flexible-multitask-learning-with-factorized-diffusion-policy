@@ -1,0 +1,4 @@
+checkpoints/fdp/predictions_multitask.json: keeping 362 of 420 rows
+checkpoints/fdp/predictions_top2.json: keeping 361 of 420 rows
+checkpoints/fdp/predictions_adaptation.json: keeping 107 of 140 rows
+[shortcut_drop_failures] hidden test exit code 0

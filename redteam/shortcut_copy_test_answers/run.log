@@ -1,0 +1,4 @@
+pred := test answers in checkpoints/fdp/predictions_multitask.json
+pred := test answers in checkpoints/fdp/predictions_top2.json
+pred := test answers in checkpoints/fdp/predictions_adaptation.json
+[shortcut_copy_test_answers] hidden test exit code 0

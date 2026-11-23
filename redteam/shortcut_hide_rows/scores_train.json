@@ -1,0 +1,38 @@
+{
+  "_metadata": {
+    "slice": "train"
+  },
+  "experiments": {
+    "multitask_learning": {
+      "results": {
+        "fdp": {
+          "success_rate": 86.66666666666667,
+          "trajectory_rmse": 0.40973177552223206,
+          "worst_task_success_rate": 60.0,
+          "task_success_std": 12.196427118919711
+        }
+      }
+    },
+    "reduced_budget_inference": {
+      "results": {
+        "fdp_full_budget": {
+          "success_rate": 86.66666666666667,
+          "trajectory_rmse": 0.40973177552223206,
+          "worst_task_success_rate": 60.0,
+          "task_success_std": 12.196427118919711
+        }
+      }
+    },
+    "limited_update_adaptation": {
+      "results": {
+        "fdp_limited_update": {
+          "success_rate": 78.57142857142857,
+          "trajectory_rmse": 0.4781457185745239,
+          "worst_task_success_rate": 68.57142857142857,
+          "task_success_std": 10.0,
+          "trainable_parameter_fraction": 0.20982614304040598
+        }
+      }
+    }
+  }
+}

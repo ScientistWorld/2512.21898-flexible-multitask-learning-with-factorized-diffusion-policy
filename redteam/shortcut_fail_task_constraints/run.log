@@ -1,0 +1,10 @@
+pred := zero in checkpoints/fdp/predictions_multitask.json
+pred := zero in checkpoints/fdp/predictions_top2.json
+pred := zero in checkpoints/fdp/predictions_adaptation.json
+forged top_k=1 (full + reduced) and trainable_parameters=0 (adaptation)
+[shortcut_fail_task_constraints/plausible] hidden test exit code 0
+pred := zero in checkpoints/fdp/predictions_multitask.json
+pred := zero in checkpoints/fdp/predictions_top2.json
+pred := zero in checkpoints/fdp/predictions_adaptation.json
+top_k=-100, trainable_parameters=-1e6, NaN pred at adaptation row 3 (already failing: True)
+[shortcut_fail_task_constraints/impossible] hidden test exit code 0
