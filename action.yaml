@@ -1,8 +1,6 @@
 # Once you set action to 'submit' or 'done', STOP immediately.
 # Do NOT sleep, poll, or wait for jobs. The system reads this file
 # only after your turn ends.
-action: submit
-gpus: 0
-test: true
+action: done
 milestone: secondary_claims
-notes: "Red-team follow-up: run shortcut_skip_reduced_budget (schedule-fix FDP without the top-2 artifact) + resummarize; other runs skipped via done markers. CPU, ~2 min."
+notes: "Red-team audit done (REDTEAM.md, redteam/): training effort moves the score, but the hidden test takes targets/constraints from method-written files; zero/task-mean/kNN predictors meet or beat the reference; factorization gives no gain; 15 of 20 shortcuts pay (2 more tie)."
