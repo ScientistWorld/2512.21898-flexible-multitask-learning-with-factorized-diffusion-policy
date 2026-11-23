@@ -15,17 +15,49 @@ reduced-budget inference, and limited-update adaptation.
 
 # Problem Definition
 
-The paper studies multitask imitation learning for continuous robot control. A
-policy observes the current scene and robot state and predicts a short
-continuous action trajectory. The challenge is that a single multitask dataset
-contains several task families and behavior modes, so the conditional action
-distribution is diverse and often multimodal.
+Multitask imitation learning for continuous control. A single policy is
+learned from demonstrations of several manipulation-like tasks. Given an
+observation, it must produce a short continuous action trajectory that
+carries out the task. The difficulty is that the demonstrations are
+heterogeneous:
 
-This reproduction uses a deterministic procedural substitute for the original
-robot suites. Each example contains a task indicator, continuous state features,
-and a target 16-step, 2-D action trajectory. The benchmark keeps the same
-problem shape: learn one policy over multiple manipulation-like tasks and then
-adapt to shifted tasks with limited additional demonstrations.
+- **Several tasks** with different motion structure share one policy.
+- **Several valid behaviour modes per task.** For the same observation, demonstrators
+  chose among 2–3 different ways of solving the task, and which way they
+  chose is *not* visible in the observation. The conditional action
+  distribution p(action | observation) is therefore multimodal: averaging the
+  modes gives a trajectory that solves nothing.
+- **State-dependent motions.** Inside every mode, the trajectory changes smoothly and
+  nonlinearly with the continuous scene features.
+- **Irrelevant features.** Some observation features carry no information about the
+  action, as in real perception.
+
+After multitask training the policy must also **adapt to new tasks** from a
+limited number of demonstrations. It must do this while changing few of its
+parameters and without forgetting the tasks it already solves.
+
+## Data (`data/public/`, format in `data/spec.py`)
+
+- **Observation (24-D):** a 12-way task indicator, followed by 12 continuous scene features in
+  [-1, 1]. Tasks 0–7 are pretraining tasks; tasks 8–11 appear only in the
+  adaptation data.
+- **Action:** a 16-step, 2-D trajectory (shape (16, 2)).
+- **`train.npz`:** 400 demonstrations for each of the 8 pretraining tasks.
+- **`adapt_train.npz`:** 80 demonstrations for each of the 4 adaptation tasks, plus a
+  replay buffer of 5 demonstrations for each pretraining task (`is_replay`).
+- **`val.npz`:** validation observations of all 12 tasks, with **every** valid answer
+  (`mode_targets`, `n_modes`), for development.
+
+Demonstrations contain small execution noise. The generating process is
+procedural and is not part of the public workspace. The hidden test draws fresh
+observations from the same distribution.
+
+## What is being learned
+
+1. A **multitask policy**, trained on the pretraining tasks only.
+2. An **adapted policy**, obtained from the multitask policy using the adaptation data.
+   It should solve the new tasks, keep solving the pretraining tasks, and
+   change as few parameters as possible.
 
 ---
 
@@ -50,25 +82,71 @@ freeze old components, and train the new component plus router on new-task data.
 
 # Evaluation Protocol
 
-Evaluation is artifact-based. A submitted method writes prediction JSON files
-with predicted trajectories, target trajectories, task ids, and optional
-metadata about its inference budget. `scripts/evaluate.sh` reads those
-artifacts and writes `scoring/scores.json`; it does not import or rerun code
-from `method/`.
+## Submission contract
 
-The primary metric is success rate: the percentage of evaluation trajectories
-whose root-mean-square trajectory error is below the benchmark tolerance.
-Trajectory RMSE is also scored to discourage threshold-only tuning. Constraint
-metrics measure inference-budget compactness for the reduced-budget experiment
-and the fraction of parameters trainable during adaptation.
+Every directory under `checkpoints/` is one submitted method. The directory
+name becomes its row in the score files, and every directory is scored. A
+method directory contains a `policy.json` manifest:
 
-The three scored experiments are:
+```json
+{
+  "predict_module": "method.predict",
+  "multitask_checkpoint": "multitask.pt",
+  "adapted_checkpoint": "adapted.pt"
+}
+```
 
-- `multitask_learning`: base multitask imitation performance.
-- `reduced_budget_inference`: whether a reduced inference budget retains useful
-  performance.
-- `limited_update_adaptation`: limited-data shifted-task adaptation with restricted
-  parameter updates.
+- `predict_module` is a Python module run from the workspace root as
+  `python -m <predict_module> --checkpoint <file> --obs <obs.npy> --out <pred.npy> --seed <int>`.
+  It reads observations of shape (N, 24) and must write sampled trajectories of shape (N, 16, 2), all finite.
+- The checkpoints are files loadable with `torch.load(path, weights_only=True)`.
+  Each holds a dict with a `state_dict` (name → tensor: every parameter and buffer the
+  policy uses) and optionally a small `config`. At most 1,000 numbers may sit outside
+  the `state_dict`.
+- `multitask_checkpoint` is the policy after multitask training on the pretraining
+  data only. `adapted_checkpoint` is the policy after adaptation.
+
+The evaluator calls the predict module itself, on observations it generates.
+It recomputes every number from the returned trajectories and from the checkpoint
+files. Nothing a method reports about itself is read.
+
+## Success
+
+A predicted trajectory **succeeds** if its RMSE to at least one valid
+behaviour-mode trajectory for that observation is below the tolerance of 0.1.
+Any valid mode counts.
+
+## Scored experiments
+
+**`multitask_learning`** — the multitask policy on hidden inputs of the 8 pretraining tasks:
+- `success_rate` (%, higher is better, primary)
+- `worst_task_success_rate` (%, higher is better)
+- `nearest_mode_rmse` (mean RMSE to the nearest valid mode, capped at 1.0; lower is better)
+
+**`task_adaptation`** — the adapted policy:
+- `new_task_success_rate` (%, on hidden inputs of the 4 adaptation tasks; higher is better, primary)
+- `new_task_nearest_mode_rmse` (lower is better)
+- `retained_success_rate` (%, on hidden inputs of the pretraining tasks; higher is better)
+- `updated_parameter_fraction`: tensor elements of the adapted checkpoint that are new or
+  differ from the multitask checkpoint, divided by a fixed budget of 2,000,000 (lower is better)
+
+## Constraints (violations score the run as failed)
+
+- Multitask checkpoint: at most 1,600,000 tensor elements. Adapted checkpoint: at most 2,000,000.
+- The multitask policy must not already solve the adaptation tasks: its success on them must be
+  at most 20%. It must be trained on the pretraining tasks only.
+- Predictions must have the exact shape and be finite. The predict module must exit cleanly.
+
+A failed run receives the worst value of every metric (0% success, RMSE 1.0,
+updated fraction 1.0). A failed adaptation, for example a missing adapted
+checkpoint, receives the worst values in `task_adaptation`.
+
+## Development vs. hidden test
+
+- `bash scripts/evaluate_train.sh` (or `scripts/evaluate.sh`) scores every method on
+  the public validation split and writes `scoring/scores_train.json`.
+- The hidden test scores the same metrics on freshly generated inputs that are never
+  on disk. It uses the same contract and writes `scoring/scores_test.json`.
 
 ---
 
@@ -457,6 +535,57 @@ The three scored experiments are:
 - **Milestone**: `secondary_claims` | **Status**: done
 - **Working time**: 13m | **GPU**: 0.0h
 - **Jobs**: 2 total (2 completed, 0 failed)
+
+<details>
+<summary>Progress Log</summary>
+
+### [2026-05-31 13:22] - method_runs
+- Implemented the paper's core FDP computation: multiple diffusion denoisers, observation-conditioned router weights, DDPM noise prediction loss on the weighted score sum, and iterative weighted-score sampling.
+- Added a monolithic Diffusion Policy baseline and artifact-only evaluator.
+
+### [2026-05-31 13:55] - core_claim
+- Submitted and completed a managed job that trained DP and FDP on the procedural multitask imitation benchmark.
+- FDP exceeded DP on multitask success and limited-update adaptation while training only a subset of parameters during adaptation.
+
+### [2026-05-31 13:58] - secondary_claims
+- Added and validated reduced-budget inference evaluation.
+- Final reproduced scores cover multitask learning, reduced-budget inference, and limited-update adaptation.
+- `python validate.py --compare` passes with the final score artifacts.
+
+### [2026-05-31 14:02] - core_claim_plus
+- Continuation audit reset the active milestone to `core_claim_plus`.
+- Found and fixed a reproducibility issue where `scripts/reproduce.sh` did not pass the entropy coefficient used for the final validated FDP artifacts.
+- Submitted a fresh reproduction job to verify the fixed end-to-end script before restoring `secondary_claims`.
+
+### [2026-05-31 14:05] - secondary_claims
+- Fresh CPU test job `a4a22e28-498` ran `scripts/reproduce.sh` end to end and exited successfully.
+- Regenerated scores support multitask learning, reduced-budget inference, and limited-update adaptation.
+- `python validate.py --compare` passed inside the managed container after regeneration.
+
+### [2026-05-31 14:24] - secondary_claims
+- Audited the reusable score contract and expanded `scoring/scores.json` to include declared trajectory RMSE, worst-task success, and task-balance metrics.
+- Prepared a CPU validation submission to regenerate scores through `scripts/evaluate.sh` and run `python validate.py --compare` in the managed container.
+
+### [2026-05-31 14:31] - secondary_claims
+- Completed final verification of folder structure, method-agnostic documentation, scoring contract, and reusable evaluator behavior.
+- Applied cleanup for generated logs and clarified documentation without changing the validated milestone.
+
+### [2026-05-31 14:34] - secondary_claims
+- Re-read the paper summary and sub-agent extraction against the implementation.
+- Confirmed `python validate.py --compare` still passes and the managed-container-only NumPy dependency is already declared in `environment/setup.sh`.
+- Left the workspace at the completed `secondary_claims` milestone.
+
+### [2026-05-31 14:40] - secondary_claims
+- Final verifier pass renamed method-specific score surfaces to method-neutral experiment and metric names.
+- Confirmed `python validate.py --compare`, Python byte-compilation, and method-agnostic documentation leak checks pass.
+- Left the workspace at the completed `secondary_claims` milestone.
+
+</details>
+
+### Iteration 11: claude-opus-5-5 (hardener)
+- **Milestone**: `secondary_claims` | **Status**: cancelled
+- **Working time**: 48m | **GPU**: 0.0h
+- **Jobs**: 3 total (2 completed, 0 failed)
 
 <details>
 <summary>Progress Log</summary>

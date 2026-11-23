@@ -5,4 +5,4 @@ action: submit
 gpus: 1
 test: false
 milestone: secondary_claims
-notes: "Hardening job 1: write public data from the hidden generator, smoke test, then reference (seed 0, alone) + seeds 1-2, honest variants and shortcuts through the new hidden test (redteam/hardening/driver.py, resumable)."
+notes: "Resubmit hardening job 1 (previous submission was cancelled in the queue before starting): write public data from the hidden generator, smoke test, reference (seed 0, alone) + seeds 1-2, honest variants and shortcuts through the new hidden test (resumable)."
