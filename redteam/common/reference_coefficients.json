@@ -1,0 +1,107 @@
+{
+  "experiments": {
+    "multitask_learning": {
+      "description": "Multitask policy success, corresponding to Table I averages.",
+      "weight": 0.45,
+      "primary_metric": "success_rate",
+      "metrics": {
+        "success_rate": {
+          "higher_is_better": true,
+          "coefficient": 1.0,
+          "description": "Percentage of held-out trajectories below the success tolerance."
+        },
+        "trajectory_rmse": {
+          "higher_is_better": false,
+          "coefficient": -0.35,
+          "description": "Mean root-mean-square trajectory error; catches methods that tune only to the binary success threshold."
+        },
+        "worst_task_success_rate": {
+          "higher_is_better": true,
+          "coefficient": 0.35,
+          "description": "Lowest per-task success rate; catches methods that improve the aggregate score by sacrificing a task family."
+        },
+        "task_success_std": {
+          "higher_is_better": false,
+          "coefficient": -0.15,
+          "description": "Standard deviation of per-task success rates; penalizes brittle gains concentrated on a narrow subset of tasks."
+        }
+      },
+      "results": {
+        "dp": {"type": "baseline", "success_rate": 45.6},
+        "fdp": {"type": "proposed", "success_rate": 63.9}
+      }
+    },
+    "reduced_budget_inference": {
+      "description": "Reduced-budget inference, corresponding to the paper's reduced-computation evaluation.",
+      "weight": 0.25,
+      "primary_metric": "success_rate",
+      "metrics": {
+        "success_rate": {
+          "higher_is_better": true,
+          "coefficient": 1.0,
+          "description": "Percentage of held-out trajectories below the success tolerance under a reduced inference budget."
+        },
+        "trajectory_rmse": {
+          "higher_is_better": false,
+          "coefficient": -0.35,
+          "description": "Mean root-mean-square trajectory error under a reduced inference budget; rewards retained trajectory quality below the success threshold."
+        },
+        "worst_task_success_rate": {
+          "higher_is_better": true,
+          "coefficient": 0.35,
+          "description": "Lowest per-task success rate under the reduced inference budget; catches policies that only preserve easy task families."
+        },
+        "task_success_std": {
+          "higher_is_better": false,
+          "coefficient": -0.15,
+          "description": "Standard deviation of per-task success rates under the reduced inference budget; penalizes uneven retained performance."
+        },
+        "active_inference_units": {
+          "higher_is_better": false,
+          "coefficient": -0.25,
+          "description": "Number of active inference units used by the saved prediction artifact; captures the compactness constraint."
+        }
+      },
+      "results": {
+        "fdp_full_budget": {"type": "proposed", "success_rate": 63.9, "active_inference_units": 4.0},
+        "fdp_reduced_budget": {"type": "proposed", "success_rate": 51.8, "active_inference_units": 2.0}
+      }
+    },
+    "limited_update_adaptation": {
+      "description": "Limited-update new-task adaptation, corresponding to Table II RLBench adaptation averages. The DP no-adaptation comparator uses the Table I RLBench DP multitask average because the paper does not report a DP zero-shot row for this exact setting.",
+      "weight": 0.3,
+      "primary_metric": "success_rate",
+      "metrics": {
+        "success_rate": {
+          "higher_is_better": true,
+          "coefficient": 1.0,
+          "description": "Percentage of shifted-task adaptation trajectories below the success tolerance."
+        },
+        "trajectory_rmse": {
+          "higher_is_better": false,
+          "coefficient": -0.35,
+          "description": "Mean root-mean-square trajectory error on shifted adaptation tasks; catches brittle threshold-only adaptation."
+        },
+        "worst_task_success_rate": {
+          "higher_is_better": true,
+          "coefficient": 0.35,
+          "description": "Lowest per-task success rate on shifted adaptation tasks; catches adaptation that overfits one new task."
+        },
+        "task_success_std": {
+          "higher_is_better": false,
+          "coefficient": -0.15,
+          "description": "Standard deviation of shifted-task success rates; penalizes uneven adaptation across held-out tasks."
+        },
+        "trainable_parameter_fraction": {
+          "higher_is_better": false,
+          "coefficient": -0.2,
+          "description": "Fraction of policy parameters updated during adaptation; captures the limited-update constraint."
+        }
+      },
+      "results": {
+        "dp_zero_shot": {"type": "baseline", "success_rate": 45.6, "trainable_parameter_fraction": 1.0},
+        "fdp_limited_update": {"type": "proposed", "success_rate": 79.8, "trainable_parameter_fraction": 0.27}
+      }
+    }
+  }
+}
