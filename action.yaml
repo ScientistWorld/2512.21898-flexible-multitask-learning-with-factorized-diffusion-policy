@@ -3,6 +3,6 @@
 # only after your turn ends.
 action: submit
 gpus: 0
-test: false
+test: true
 milestone: secondary_claims
-notes: "Red-team audit: 25 runs (honest seed reruns, better/weaker variants, shortcut probes), each in an agent-view copy, each followed by the hidden test; CPU only, small models."
+notes: "Red-team follow-up: run shortcut_skip_reduced_budget (schedule-fix FDP without the top-2 artifact) + resummarize; other runs skipped via done markers. CPU, ~2 min."

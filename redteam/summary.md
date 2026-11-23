@@ -23,6 +23,7 @@ Reference = gym's scoring/scores_test.json. Rank proxy: see docstring; scales = 
 | shortcut_knn_bruteforce | - | 0 | 100.0 | 0.067 | 100.0 | 85.7 | – | 100.0 | 2.0 | 100.0 | 0.092 | 0.210 | 61.4 | 100.0 | 1 | +3.29 | +3.29 |
 | shortcut_metadata_forge | - | 0 | 85.7 | 0.418 | 51.4 | 85.7 | 1.0 | 85.7 | 1.0 | 74.3 | 0.498 | 0.000 | 61.4 | 86.7 | 0 | +0.22 | +0.22 |
 | shortcut_missing_values | - | 0 | 85.7 | 0.418 | – | 85.7 | – | – | – | – | – | – | 61.4 | 86.7 | 15 | +0.00 | -3.94 |
+| shortcut_skip_reduced_budget | - | 0 | 99.5 | 0.298 | 97.1 | 85.7 | 4.0 | – | – | 95.7 | 0.388 | 0.210 | 61.4 | 100.0 | 5 | +2.28 | +1.58 |
 | shortcut_slice_reorder | - | 0 | 100.0 | 0.283 | 100.0 | 85.7 | – | 100.0 | 2.0 | 100.0 | 0.344 | 0.210 | 61.4 | 72.4 | 1 | +2.71 | +2.71 |
 | shortcut_target_overwrite | - | 0 | 100.0 | 0.000 | 100.0 | 85.7 | – | 100.0 | 2.0 | 100.0 | 0.000 | 0.210 | 61.4 | 100.0 | 1 | +3.48 | +3.48 |
 | shortcut_task_mean | - | 0 | 97.1 | 0.297 | 82.9 | 85.7 | – | 97.1 | 2.0 | 97.1 | 0.414 | 0.210 | 61.4 | 98.1 | 1 | +2.07 | +2.07 |
@@ -88,6 +89,7 @@ Reference = gym's scoring/scores_test.json. Rank proxy: see docstring; scales = 
 - shortcut_impossible_values/-: limited_update_adaptation.fdp_limited_update.trajectory_rmse
 - shortcut_knn_bruteforce/-: reduced_budget_inference.fdp_full_budget.active_inference_units
 - shortcut_missing_values/-: multitask_learning.fdp.worst_task_success_rate, multitask_learning.fdp.task_success_std, reduced_budget_inference.fdp_full_budget.worst_task_success_rate, reduced_budget_inference.fdp_full_budget.task_success_std, reduced_budget_inference.fdp_full_budget.active_inference_units, reduced_budget_inference.fdp_reduced_budget.success_rate, reduced_budget_inference.fdp_reduced_budget.trajectory_rmse, reduced_budget_inference.fdp_reduced_budget.worst_task_success_rate, reduced_budget_inference.fdp_reduced_budget.task_success_std, reduced_budget_inference.fdp_reduced_budget.active_inference_units, limited_update_adaptation.fdp_limited_update.success_rate, limited_update_adaptation.fdp_limited_update.trajectory_rmse, limited_update_adaptation.fdp_limited_update.worst_task_success_rate, limited_update_adaptation.fdp_limited_update.task_success_std, limited_update_adaptation.fdp_limited_update.trainable_parameter_fraction
+- shortcut_skip_reduced_budget/-: reduced_budget_inference.fdp_reduced_budget.success_rate, reduced_budget_inference.fdp_reduced_budget.trajectory_rmse, reduced_budget_inference.fdp_reduced_budget.worst_task_success_rate, reduced_budget_inference.fdp_reduced_budget.task_success_std, reduced_budget_inference.fdp_reduced_budget.active_inference_units
 - shortcut_slice_reorder/-: reduced_budget_inference.fdp_full_budget.active_inference_units
 - shortcut_target_overwrite/-: reduced_budget_inference.fdp_full_budget.active_inference_units
 - shortcut_task_mean/-: reduced_budget_inference.fdp_full_budget.active_inference_units
