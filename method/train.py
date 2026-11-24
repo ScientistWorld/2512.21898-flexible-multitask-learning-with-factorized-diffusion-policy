@@ -66,7 +66,7 @@ def main() -> None:
     parser.add_argument("--data-dir", default=None)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--components", type=int, default=4)
-    parser.add_argument("--down-dims", type=int, nargs="+", default=[32, 64])
+    parser.add_argument("--down-dims", type=int, nargs="+", default=[16, 32])
     parser.add_argument("--pretrain-steps", type=int, default=40000)
     parser.add_argument("--adapt-steps", type=int, default=10000)
     parser.add_argument("--lr", type=float, default=5e-4)
@@ -74,6 +74,8 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--adapt-mode", default="new_module",
                         choices=["new_module", "new_module_encoder", "router", "router_encoder", "full"])
+    parser.add_argument("--sampling", default="task", choices=["task", "uniform"],
+                        help="batch sampling: tasks equally likely (default) or demonstrations equally likely")
     parser.add_argument("--init-from", default=None, help="reuse this multitask.pt instead of pretraining")
     parser.add_argument("--pretrain-extra", nargs="*", default=[], help="extra splits added to pretraining")
     parser.add_argument("--adapt-extra", nargs="*", default=[], help="extra splits added to adaptation data")
@@ -104,7 +106,8 @@ def main() -> None:
         model.obs_norm.fit(obs)
         model.act_norm.fit(act, margin=0.2)
         model, history["pretrain"] = train_policy(
-            model, obs, act, steps=args.pretrain_steps, lr=args.lr, batch_size=args.batch_size, device=device
+            model, obs, act, steps=args.pretrain_steps, lr=args.lr, batch_size=args.batch_size, device=device,
+            sampling=args.sampling,
         )
     save_policy(model, out / "multitask.pt")
 
@@ -128,7 +131,8 @@ def main() -> None:
     history["trainable_parameters"] = sum(p.numel() for p in model.parameters() if p.requires_grad)
     history["total_parameters"] = sum(p.numel() for p in model.parameters())
     model, history["adapt"] = train_policy(
-        model, a_obs, a_act, steps=args.adapt_steps, lr=args.adapt_lr, batch_size=args.batch_size, device=device
+        model, a_obs, a_act, steps=args.adapt_steps, lr=args.adapt_lr, batch_size=args.batch_size, device=device,
+        sampling=args.sampling,
     )
     save_policy(model, out / "adapted.pt")
     (out / "policy.json").write_text(json.dumps(

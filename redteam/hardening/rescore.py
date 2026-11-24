@@ -105,7 +105,7 @@ def proxy(row, ref, scales, weights=None):
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--tau", type=float, default=0.1)
+    ap.add_argument("--tau", type=float, default=0.075)
     ap.add_argument("--floor", type=float, default=10.0)
     ap.add_argument("--out", default=None)
     args = ap.parse_args()

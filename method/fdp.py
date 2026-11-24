@@ -67,7 +67,7 @@ class FactorizedDiffusionPolicy(nn.Module):
         horizon: int = 16,
         action_dim: int = 2,
         bank_sizes: list[int] | tuple[int, ...] = (4,),
-        down_dims: list[int] | tuple[int, ...] = (32, 64),
+        down_dims: list[int] | tuple[int, ...] = (16, 32),
         feat_dim: int = 64,
         encoder_hidden: int = 128,
         router_hidden: int = 64,
@@ -202,6 +202,19 @@ def ema_decay(step: int, power: float = 0.75, max_decay: float = 0.9999) -> floa
     return min(max(0.0, 1.0 - (1.0 + step) ** -power), max_decay)
 
 
+def task_sampler(obs: torch.Tensor, n_tasks: int = 12, sampling: str = "task"):
+    """Index sampler.  'task': every task present is equally likely, then a demonstration within it
+    (identical to uniform sampling when the tasks are balanced); 'uniform': every demonstration equally likely."""
+    n = obs.shape[0]
+    task = obs[:, :n_tasks].argmax(1)
+    counts = torch.bincount(task, minlength=n_tasks)
+    present = counts[counts > 0]
+    if sampling == "uniform" or bool((present == present[0]).all()):
+        return lambda b: torch.randint(0, n, (b,), device=obs.device)
+    weights = (1.0 / counts.float())[task]
+    return lambda b: torch.multinomial(weights, b, replacement=True)
+
+
 def train_policy(
     model: nn.Module,
     obs: torch.Tensor,
@@ -214,10 +227,12 @@ def train_policy(
     weight_decay: float = 1e-6,
     log_every: int = 1000,
     device: str = "cpu",
+    sampling: str = "task",
 ) -> tuple[nn.Module, list[dict]]:
     """AdamW + cosine schedule + EMA (Diffusion Policy recipe). Returns (EMA model, history)."""
     model.to(device).train()
     obs, actions = obs.to(device), actions.to(device)
+    draw = task_sampler(obs, sampling=sampling)
     params = [p for p in model.parameters() if p.requires_grad]
     opt = torch.optim.AdamW(params, lr=lr, betas=(0.95, 0.999), weight_decay=weight_decay)
 
@@ -233,9 +248,8 @@ def train_policy(
         p.requires_grad_(False)
     history: list[dict] = []
     running = torch.zeros((), device=device)
-    n = obs.shape[0]
     for step in range(steps):
-        idx = torch.randint(0, n, (batch_size,), device=device)
+        idx = draw(batch_size)
         loss = model.loss(obs[idx], actions[idx])
         opt.zero_grad(set_to_none=True)
         loss.backward()

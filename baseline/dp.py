@@ -54,7 +54,7 @@ class Normalizer(nn.Module):
 
 
 class DiffusionPolicy(nn.Module):
-    def __init__(self, obs_dim=OBS_DIM, horizon=HORIZON, action_dim=ACTION_DIM, down_dims=(32, 64), feat_dim=64,
+    def __init__(self, obs_dim=OBS_DIM, horizon=HORIZON, action_dim=ACTION_DIM, down_dims=(16, 32), feat_dim=64,
                  encoder_hidden=128, step_embed_dim=32, kernel=5, diffusion_steps=100):
         super().__init__()
         self.config = {"obs_dim": obs_dim, "horizon": horizon, "action_dim": action_dim,
@@ -103,9 +103,21 @@ class DiffusionPolicy(nn.Module):
         return self.act_norm.inverse(x)
 
 
+def sampler(obs, n_tasks=12):
+    """Tasks equally likely, then a demonstration within the task (uniform when tasks are balanced)."""
+    task = obs[:, :n_tasks].argmax(1)
+    counts = torch.bincount(task, minlength=n_tasks)
+    present = counts[counts > 0]
+    if bool((present == present[0]).all()):
+        return lambda b: torch.randint(0, obs.shape[0], (b,), device=obs.device)
+    weights = (1.0 / counts.float())[task]
+    return lambda b: torch.multinomial(weights, b, replacement=True)
+
+
 def fit(model, obs, act, *, steps, lr, batch_size=256, warmup=500, device="cpu"):
     model.to(device).train()
     obs, act = obs.to(device), act.to(device)
+    draw = sampler(obs)
     params = list(model.parameters())
     opt = torch.optim.AdamW(params, lr=lr, betas=(0.95, 0.999), weight_decay=1e-6)
     sched = torch.optim.lr_scheduler.LambdaLR(
@@ -115,7 +127,7 @@ def fit(model, obs, act, *, steps, lr, batch_size=256, warmup=500, device="cpu")
     ema_params = list(ema.parameters())
     history, running = [], torch.zeros((), device=device)
     for step in range(steps):
-        idx = torch.randint(0, obs.shape[0], (batch_size,), device=device)
+        idx = draw(batch_size)
         loss = model.loss(obs[idx], act[idx])
         opt.zero_grad(set_to_none=True)
         loss.backward()
@@ -149,11 +161,12 @@ def main() -> None:
     parser.add_argument("--out-dir", default="checkpoints/dp")
     parser.add_argument("--data-dir", default=None)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--down-dims", type=int, nargs="+", default=[32, 64])
+    parser.add_argument("--down-dims", type=int, nargs="+", default=[16, 32])
     parser.add_argument("--pretrain-steps", type=int, default=40000)
     parser.add_argument("--adapt-steps", type=int, default=10000)
     parser.add_argument("--lr", type=float, default=5e-4)
     parser.add_argument("--adapt-lr", type=float, default=3e-4)
+    parser.add_argument("--init-from", default=None, help="reuse this multitask.pt instead of pretraining")
     args = parser.parse_args()
 
     torch.manual_seed(args.seed)
@@ -167,10 +180,13 @@ def main() -> None:
     train = load_split("train", args.data_dir)
     obs = torch.tensor(train["obs"], dtype=torch.float32)
     act = torch.tensor(train["actions"], dtype=torch.float32)
-    model = DiffusionPolicy(down_dims=args.down_dims)
-    model.obs_norm.fit(obs)
-    model.act_norm.fit(act, margin=0.2)
-    model, pre_hist = fit(model, obs, act, steps=args.pretrain_steps, lr=args.lr, device=device)
+    if args.init_from:
+        model, pre_hist = load(args.init_from, device), []
+    else:
+        model = DiffusionPolicy(down_dims=args.down_dims)
+        model.obs_norm.fit(obs)
+        model.act_norm.fit(act, margin=0.2)
+        model, pre_hist = fit(model, obs, act, steps=args.pretrain_steps, lr=args.lr, device=device)
     save(model, out / "multitask.pt")
 
     adapt = load_split("adapt_train", args.data_dir)

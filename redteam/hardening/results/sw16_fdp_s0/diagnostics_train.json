@@ -1,0 +1,29 @@
+{
+  "methods": {
+    "fdp": {
+      "failures": [],
+      "multitask_parameters": 427660,
+      "zero_shot_new_task_success_rate": 0.0,
+      "multitask_per_task_success": {
+        "0": 94.0,
+        "1": 82.0,
+        "2": 97.0,
+        "3": 92.0,
+        "4": 98.0,
+        "5": 96.0,
+        "6": 83.0,
+        "7": 97.0
+      },
+      "adapted_parameters": 530656,
+      "updated_parameters": 107415,
+      "measured_retained_success_rate": 7.124999999999999,
+      "measured_updated_parameter_fraction": 0.0537075,
+      "new_task_per_task_success": {
+        "8": 42.0,
+        "9": 38.0,
+        "10": 52.0,
+        "11": 32.0
+      }
+    }
+  }
+}

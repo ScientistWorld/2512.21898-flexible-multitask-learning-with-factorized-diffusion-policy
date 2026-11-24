@@ -46,7 +46,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HIDDEN_DIR = Path(__file__).resolve().parent
 
 # ---------------------------------------------------------------- fixed by eval
-TOLERANCE = 0.1
+TOLERANCE = 0.075
 TAU_GRID = (0.05, 0.075, 0.1, 0.125, 0.15, 0.2, 0.25, 0.3)
 RMSE_CAP = 1.0
 PREDICT_SEED = 0

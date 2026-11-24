@@ -5,4 +5,4 @@ action: submit
 gpus: 1
 test: false
 milestone: secondary_claims
-notes: "Hardening round 2: regenerate public data (200 adapt demos/task), smoke test, scale sweep (U-Net widths 16 and 8, DP vs FDP, 2 seeds, dev split only) -> pick scale + set caps, reference (seed 0) through evaluate.sh/evaluate_test.sh alone, then seeds, variants (long/short/param-matched monolithic/adaptation modes) and shortcuts through the hidden test. Adaptation restored to paper Sec. III-C (new component + router only)."
+notes: "Hardening round 3: reuse width-16 stage-A multitask checkpoints (FDP beats DP by 3.8 pts on dev), re-adapt with task-balanced replay sampling, tolerance 0.075, caps 1.05x chosen size; reference alone through evaluate.sh/evaluate_test.sh, then seeds, variants and shortcuts through the hidden test."

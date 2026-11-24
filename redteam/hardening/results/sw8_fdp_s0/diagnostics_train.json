@@ -1,0 +1,31 @@
+{
+  "methods": {
+    "fdp": {
+      "failures": [
+        "adaptation not achieved (1.0% < 10.0%): retention and updated fraction set to their worst values"
+      ],
+      "multitask_parameters": 182700,
+      "zero_shot_new_task_success_rate": 0.0,
+      "multitask_per_task_success": {
+        "0": 64.0,
+        "1": 24.0,
+        "2": 76.0,
+        "3": 40.0,
+        "4": 67.0,
+        "5": 84.0,
+        "6": 40.0,
+        "7": 73.0
+      },
+      "adapted_parameters": 224456,
+      "updated_parameters": 46175,
+      "measured_retained_success_rate": 1.125,
+      "measured_updated_parameter_fraction": 0.0230875,
+      "new_task_per_task_success": {
+        "8": 2.0,
+        "9": 0.0,
+        "10": 2.0,
+        "11": 0.0
+      }
+    }
+  }
+}

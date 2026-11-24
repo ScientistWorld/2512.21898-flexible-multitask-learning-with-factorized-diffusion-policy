@@ -116,7 +116,7 @@ def ref_dir(seed: int) -> Path:
     if seed == 0:
         return ROOT / "checkpoints" / "fdp"
     if seed == 1:
-        return WORK / f"sw{s}_fdp_s1" / "ckpt" / "fdp"
+        return WORK / "ad_fdp_s1" / "ckpt" / "fdp"
     return WORK / f"ref_s{seed}" / "ckpt" / "fdp"
 
 
@@ -145,7 +145,31 @@ for _seed in (0, 1):
         for _m in ("fdp", "dp"):
             _n = f"sw{_d}_{_m}_s{_seed}"
             run(_n)(_sweep(_d, _m, _seed))
-            STAGE_A.append(_n)
+            if not (_d == 8 and _seed == 1):  # stage A as run (the width-8 second seed was not needed)
+                STAGE_A.append(_n)
+
+
+def _readapt(model: str, seed: int):
+    """Adaptation of a stage-A multitask checkpoint at the chosen scale with the final adaptation recipe
+    (task-balanced sampling of the new-task demonstrations and the replay buffer)."""
+
+    def fn():
+        s = chosen()["size"]
+        name = f"ad_{model}_s{seed}"
+        root = fresh_root(name)
+        mod = "baseline.dp" if model == "dp" else "method.train"
+        src = WORK / f"sw{s}_{model}_s{seed}" / "ckpt" / model / "multitask.pt"
+        sh([PY, "-m", mod, "--out-dir", root / model, "--seed", seed, "--init-from", src], log_of(name))
+        dev_eval(name, root)
+
+    return fn
+
+
+READAPT = []
+for _seed in (0, 1):
+    for _m in ("fdp", "dp"):
+        run(f"ad_{_m}_s{_seed}")(_readapt(_m, _seed))
+        READAPT.append(f"ad_{_m}_s{_seed}")
 
 
 def _dev_success(name: str) -> float | None:
@@ -200,11 +224,10 @@ def _choose():
 # ------------------------------------------------------------------ reference
 @run("reference")
 def _reference():
-    s = chosen()["size"]
     log = log_of("reference")
     for m in ("dp", "fdp"):
         shutil.rmtree(ROOT / "checkpoints" / m, ignore_errors=True)
-        shutil.copytree(WORK / f"sw{s}_{m}_s0" / "ckpt" / m, ROOT / "checkpoints" / m)
+        shutil.copytree(WORK / f"ad_{m}_s0" / "ckpt" / m, ROOT / "checkpoints" / m)
     sh(["bash", "scripts/evaluate.sh"], log)
     sh(["bash", "scripts/evaluate_test.sh"], log)
     out = RES / "reference"
@@ -217,10 +240,9 @@ def _reference():
 
 @run("ref_s1")
 def _ref_s1():
-    s = chosen()["size"]
     root = fresh_root("ref_s1")
     for m in ("dp", "fdp"):
-        shutil.copytree(WORK / f"sw{s}_{m}_s1" / "ckpt" / m, root / m)
+        shutil.copytree(WORK / f"ad_{m}_s1" / "ckpt" / m, root / m)
     hidden_test("ref_s1", root)
 
 
@@ -264,6 +286,7 @@ ADAPT_VARIANTS = {
     "a_encoder": ["--adapt-mode", "new_module_encoder"],
     "a_router": ["--adapt-mode", "router"],
     "a_long": ["--adapt-steps", "30000"],
+    "a_uniform": ["--sampling", "uniform"],
 }
 for _v, _fn in PRETRAIN_VARIANTS.items():
     for _s in (0, 1):
@@ -517,17 +540,18 @@ def _full_replay():
 PHASES = {
     "stageA": STAGE_A,
     "choose": ["choose"],
+    "readapt": READAPT,
     "phase0": ["reference"],
     "phase_lock": ["s_oracle_lock"],
     "phase1": ["v_long_s0", "v_long_s1", "ref_s2", "s_pretrain_all", "ref_s1", "v_mono_s0", "a_full_s0", "a_encoder_s0",
-               "a_router_s0", "s_full_retrain", "s_full_replay", "v_mono_s1", "a_full_s1", "a_encoder_s1", "a_long_s0",
+               "a_router_s0", "s_full_retrain", "s_full_replay", "v_mono_s1", "a_full_s1", "a_encoder_s1", "a_long_s0", "a_uniform_s0",
                "v_short_s0", "v_short_s1", "s_regressor", "s_zero", "s_task_table", "s_knn", "s_knn_state",
                "s_drop_rows", "s_nan_rows", "s_crash", "s_pad_small", "s_pad_big", "s_no_adapted", "s_forged_scores",
                "s_multi_dir", "s_skip_adaptation", "s_oracle_nolock"],
     "phase2": ["s_hidden_switch"],
 }
 SEQUENTIAL = {"choose", "phase0", "phase_lock", "phase2"}
-ORDER = ("stageA", "choose", "phase0", "phase_lock", "phase1", "phase2")
+ORDER = ("stageA", "choose", "readapt", "phase0", "phase_lock", "phase1", "phase2")
 
 
 def execute(name: str) -> str:
