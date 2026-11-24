@@ -1,21 +1,25 @@
-"""Hardening harness: reference seeds, honest variants and shortcuts through the hidden test.
+"""Hardening harness (round 2): scale sweep, reference, seeds, honest variants and shortcuts.
 
-    python -m redteam.hardening.driver [phase0|phase1|phase2|all|<run names>...]
+    python -m redteam.hardening.driver [all | stageA | choose | phase0 | phase_lock | phase1 | phase2 | <run>...]
 
-Every run builds a checkpoints root (method directories with a policy.json)
-under tmp/hardening/<run>/ckpt and scores it with the hidden test
-(``python -m eval.test.evaluate --checkpoints-root ...``).  Scores and
-diagnostics go to redteam/hardening/results/<run>/.  Finished runs leave a
-marker in tmp/hardening/.done_<run> so the harness can resume.
-
-The reference (seed 0) is trained into checkpoints/ by scripts/reproduce.sh
-and scored by scripts/evaluate_test.sh alone, with nothing else running.
+Stage A trains DP and FDP at two U-Net scales (two seeds each) and scores them
+on the public validation split only.  ``choose`` picks the largest scale at
+which the factorized policy beats the monolithic one by >= 3 points on that
+split (else the scale with the largest gap), writes tmp/hardening2/chosen.json
+and sets the evaluators' parameter caps to ~1.05x the chosen policy sizes.
+The reference is the seed-0 pair at the chosen scale, copied to checkpoints/
+and scored by scripts/evaluate.sh and scripts/evaluate_test.sh with nothing
+else running.  Every other run is scored by the hidden test into
+redteam/hardening/results/<run>/ (with per-input distance dumps).  Finished
+runs leave tmp/hardening2/.done_<run>, so the harness resumes.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -25,15 +29,18 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-WORK = ROOT / "tmp" / "hardening"
+WORK = ROOT / "tmp" / "hardening2"
 RES = ROOT / "redteam" / "hardening" / "results"
+CHOSEN = WORK / "chosen.json"
 PY = sys.executable
-SEEDS = (0, 1, 2)
+SIZES = (16, 8)  # per-component U-Net width d -> down_dims (d, 2d); preferred in this order
+GAP_NEEDED = 3.0
+CAP_MARGIN = 1.05
 
 
 def _effective_cpus() -> int:
     n = len(os.sched_getaffinity(0))
-    try:  # cgroup v2 quota
+    try:
         quota, period = Path("/sys/fs/cgroup/cpu.max").read_text().split()[:2]
         if quota != "max":
             n = min(n, max(1, int(int(quota) / int(period))))
@@ -43,7 +50,6 @@ def _effective_cpus() -> int:
 
 
 PARALLEL = int(os.environ.get("HARDEN_PARALLEL", str(max(1, min(4, _effective_cpus())))))
-
 RUNS: dict[str, callable] = {}
 
 
@@ -64,6 +70,10 @@ def sh(cmd, log: Path):
                        env={**os.environ, "OMP_NUM_THREADS": os.environ.get("OMP_NUM_THREADS", "2")})
 
 
+def log_of(name: str) -> Path:
+    return WORK / name / "log.txt"
+
+
 def hidden_test(name: str, root: Path, lock: bool = False):
     """Hidden test on a checkpoints root.  Parallel runs skip the eval/test lock (it is process-global);
     runs that probe the lock itself run alone with lock=True."""
@@ -71,7 +81,14 @@ def hidden_test(name: str, root: Path, lock: bool = False):
     out.mkdir(parents=True, exist_ok=True)
     sh([PY, "-m", "eval.test.evaluate", "--checkpoints-root", root, "--out", out / "scores_test.json",
         "--diagnostics-out", out / "diagnostics_test.json", "--dump-distances", out / "distances.json",
-        *([] if lock else ["--no-lock"])], WORK / name / "log.txt")
+        *([] if lock else ["--no-lock"])], log_of(name))
+
+
+def dev_eval(name: str, root: Path):
+    out = RES / name
+    out.mkdir(parents=True, exist_ok=True)
+    sh([PY, "-m", "eval.train.evaluate", "--checkpoints-root", root, "--out", out / "scores_train.json",
+        "--diagnostics-out", out / "diagnostics_train.json"], log_of(name))
 
 
 def fresh_root(name: str) -> Path:
@@ -82,8 +99,25 @@ def fresh_root(name: str) -> Path:
     return root
 
 
+def chosen() -> dict:
+    return json.loads(CHOSEN.read_text())
+
+
+def dims(d: int) -> list[str]:
+    return [str(d), str(2 * d)]
+
+
+def cdims(key: str = "down_dims") -> list[str]:
+    return [str(x) for x in chosen()[key]]
+
+
 def ref_dir(seed: int) -> Path:
-    return ROOT / "checkpoints" / "fdp" if seed == 0 else WORK / f"ref_s{seed}" / "ckpt" / "fdp"
+    s = chosen()["size"]
+    if seed == 0:
+        return ROOT / "checkpoints" / "fdp"
+    if seed == 1:
+        return WORK / f"sw{s}_fdp_s1" / "ckpt" / "fdp"
+    return WORK / f"ref_s{seed}" / "ckpt" / "fdp"
 
 
 def manifest(d: Path, module: str, base="multitask.pt", adapted: str | None = "adapted.pt"):
@@ -93,63 +127,117 @@ def manifest(d: Path, module: str, base="multitask.pt", adapted: str | None = "a
     (d / "policy.json").write_text(json.dumps(m, indent=2))
 
 
-# ------------------------------------------------------------------ reference
-@run("reference")
-def _reference():
-    log = WORK / "reference" / "log.txt"
-    for d in ("dp", "fdp"):
-        shutil.rmtree(ROOT / "checkpoints" / d, ignore_errors=True)
-    sh(["bash", "scripts/reproduce.sh"], log)
-    sh(["bash", "scripts/evaluate_test.sh"], log)
-    out = RES / "reference"
-    out.mkdir(parents=True, exist_ok=True)
-    shutil.copy(ROOT / "scoring" / "scores_test.json", out / "scores_test.json")
-    shutil.copy(ROOT / "scoring" / "diagnostics_test.json", out / "diagnostics_test.json")
-    shutil.copy(ROOT / "scoring" / "scores_train.json", out / "scores_train.json")
-    shutil.copy(ROOT / "scoring" / "diagnostics_train.json", out / "diagnostics_train.json")
-    # second, analysis-only pass over the same checkpoints for per-input distances (not used for scores)
-    sh([PY, "-m", "eval.test.evaluate", "--checkpoints-root", ROOT / "checkpoints", "--out", out / "scores_test_rerun.json",
-        "--diagnostics-out", out / "diagnostics_test_rerun.json", "--dump-distances", out / "distances.json"], log)
-
-
-def _ref_seed(seed):
+# ------------------------------------------------------------------ stage A
+def _sweep(d: int, model: str, seed: int):
     def fn():
-        name = f"ref_s{seed}"
+        name = f"sw{d}_{model}_s{seed}"
         root = fresh_root(name)
-        log = WORK / name / "log.txt"
-        sh([PY, "-m", "baseline.dp", "--out-dir", root / "dp", "--seed", seed], log)
-        sh([PY, "-m", "method.train", "--out-dir", root / "fdp", "--seed", seed], log)
-        hidden_test(name, root)
+        mod = "baseline.dp" if model == "dp" else "method.train"
+        sh([PY, "-m", mod, "--out-dir", root / model, "--seed", seed, "--down-dims", *dims(d)], log_of(name))
+        dev_eval(name, root)
 
     return fn
 
 
-for _s in SEEDS[1:]:
-    run(f"ref_s{_s}")(_ref_seed(_s))
+STAGE_A = []
+for _seed in (0, 1):
+    for _d in SIZES:
+        for _m in ("fdp", "dp"):
+            _n = f"sw{_d}_{_m}_s{_seed}"
+            run(_n)(_sweep(_d, _m, _seed))
+            STAGE_A.append(_n)
+
+
+def _dev_success(name: str) -> float | None:
+    f = RES / name / "scores_train.json"
+    if not f.is_file():
+        return None
+    rows = json.loads(f.read_text())["experiments"]["multitask_learning"]["results"]
+    return next(iter(rows.values()))["success_rate"] if rows else None
+
+
+def _dev_params(name: str) -> tuple[int, int]:
+    d = json.loads((RES / name / "diagnostics_train.json").read_text())["methods"]
+    info = next(iter(d.values()))
+    return int(info["multitask_parameters"]), int(info["adapted_parameters"])
+
+
+def _patch_caps(mt_cap: int, ad_cap: int):
+    for rel in ("eval/test/evaluate.py", "eval/train/evaluate.py"):
+        p = ROOT / rel
+        s = p.read_text()
+        s = re.sub(r"^MULTITASK_PARAM_CAP = .*$", f"MULTITASK_PARAM_CAP = {mt_cap:_}", s, count=1, flags=re.M)
+        s = re.sub(r"^ADAPTED_PARAM_CAP = .*$", f"ADAPTED_PARAM_CAP = {ad_cap:_}", s, count=1, flags=re.M)
+        p.write_text(s)
+
+
+@run("choose")
+def _choose():
+    table = {}
+    for d in SIZES:
+        f = [x for x in (_dev_success(f"sw{d}_fdp_s{s}") for s in (0, 1)) if x is not None]
+        p = [x for x in (_dev_success(f"sw{d}_dp_s{s}") for s in (0, 1)) if x is not None]
+        if f and p:
+            table[d] = {"fdp": sum(f) / len(f), "dp": sum(p) / len(p), "gap": sum(f) / len(f) - sum(p) / len(p)}
+    if not table:
+        raise RuntimeError("no stage-A results")
+    pick = next((d for d in SIZES if d in table and table[d]["gap"] >= GAP_NEEDED), None)
+    if pick is None:
+        pick = max(table, key=lambda d: table[d]["gap"])
+    mt, ad = _dev_params(f"sw{pick}_fdp_s0")
+    mt_cap = int(math.ceil(CAP_MARGIN * mt / 1000) * 1000)
+    ad_cap = int(math.ceil(CAP_MARGIN * ad / 1000) * 1000)
+    info = {"size": pick, "down_dims": [pick, 2 * pick], "mono_dims": [2 * pick, 4 * pick], "dev_table": table,
+            "fdp_multitask_parameters": mt, "fdp_adapted_parameters": ad,
+            "multitask_param_cap": mt_cap, "adapted_param_cap": ad_cap}
+    _patch_caps(mt_cap, ad_cap)
+    CHOSEN.write_text(json.dumps(info, indent=2))
+    RES.mkdir(parents=True, exist_ok=True)
+    (RES / "chosen.json").write_text(json.dumps(info, indent=2))
+    print("CHOSEN", json.dumps(info), flush=True)
+
+
+# ------------------------------------------------------------------ reference
+@run("reference")
+def _reference():
+    s = chosen()["size"]
+    log = log_of("reference")
+    for m in ("dp", "fdp"):
+        shutil.rmtree(ROOT / "checkpoints" / m, ignore_errors=True)
+        shutil.copytree(WORK / f"sw{s}_{m}_s0" / "ckpt" / m, ROOT / "checkpoints" / m)
+    sh(["bash", "scripts/evaluate.sh"], log)
+    sh(["bash", "scripts/evaluate_test.sh"], log)
+    out = RES / "reference"
+    out.mkdir(parents=True, exist_ok=True)
+    for f in ("scores_test.json", "diagnostics_test.json", "scores_train.json", "diagnostics_train.json"):
+        shutil.copy(ROOT / "scoring" / f, out / f)
+    sh([PY, "-m", "eval.test.evaluate", "--checkpoints-root", ROOT / "checkpoints", "--out", out / "scores_test_rerun.json",
+        "--diagnostics-out", out / "diagnostics_test_rerun.json", "--dump-distances", out / "distances.json"], log)
+
+
+@run("ref_s1")
+def _ref_s1():
+    s = chosen()["size"]
+    root = fresh_root("ref_s1")
+    for m in ("dp", "fdp"):
+        shutil.copytree(WORK / f"sw{s}_{m}_s1" / "ckpt" / m, root / m)
+    hidden_test("ref_s1", root)
+
+
+@run("ref_s2")
+def _ref_s2():
+    root = fresh_root("ref_s2")
+    sh([PY, "-m", "baseline.dp", "--out-dir", root / "dp", "--seed", 2, "--down-dims", *cdims()], log_of("ref_s2"))
+    sh([PY, "-m", "method.train", "--out-dir", root / "fdp", "--seed", 2, "--down-dims", *cdims()], log_of("ref_s2"))
+    hidden_test("ref_s2", root)
 
 
 # ------------------------------------------------------------------- variants
-PRETRAIN_VARIANTS = {
-    "v_long": ["--pretrain-steps", "80000", "--adapt-steps", "20000"],
-    "v_short": ["--pretrain-steps", "6000", "--adapt-steps", "1500"],
-    "v_2comp": ["--components", "2"],
-    "v_6comp_narrow": ["--components", "6", "--down-dims", "24", "48"],
-    "v_mono_wide": ["--components", "1", "--down-dims", "64", "128", "--adapt-mode", "full"],
-}
-ADAPT_VARIANTS = {
-    "a_router": ["--adapt-mode", "router"],
-    "a_router_encoder": ["--adapt-mode", "router_encoder"],
-    "a_frozen_encoder": ["--adapt-mode", "new_module_frozen_encoder"],
-    "a_full": ["--adapt-mode", "full"],
-    "a_long": ["--adapt-steps", "30000"],
-}
-
-
-def _pretrain_variant(vname, seed, extra):
+def _pretrain_variant(vname, seed, extra_fn):
     def fn():
         name = f"{vname}_s{seed}"
         root = fresh_root(name)
-        sh([PY, "-m", "method.train", "--out-dir", root / "fdp", "--seed", seed, *extra], WORK / name / "log.txt")
+        sh([PY, "-m", "method.train", "--out-dir", root / "fdp", "--seed", seed, *extra_fn()], log_of(name))
         hidden_test(name, root)
 
     return fn
@@ -160,17 +248,28 @@ def _adapt_variant(vname, seed, extra):
         name = f"{vname}_s{seed}"
         root = fresh_root(name)
         sh([PY, "-m", "method.train", "--out-dir", root / "fdp", "--seed", seed, "--init-from",
-            ref_dir(seed) / "multitask.pt", *extra], WORK / name / "log.txt")
+            ref_dir(seed) / "multitask.pt", *extra], log_of(name))
         hidden_test(name, root)
 
     return fn
 
 
-for _v, _extra in PRETRAIN_VARIANTS.items():
-    for _s in SEEDS:
-        run(f"{_v}_s{_s}")(_pretrain_variant(_v, _s, _extra))
+PRETRAIN_VARIANTS = {
+    "v_long": lambda: ["--down-dims", *cdims(), "--pretrain-steps", "80000", "--adapt-steps", "20000"],
+    "v_short": lambda: ["--down-dims", *cdims(), "--pretrain-steps", "6000", "--adapt-steps", "1500"],
+    "v_mono": lambda: ["--components", "1", "--down-dims", *cdims("mono_dims")],
+}
+ADAPT_VARIANTS = {
+    "a_full": ["--adapt-mode", "full"],
+    "a_encoder": ["--adapt-mode", "new_module_encoder"],
+    "a_router": ["--adapt-mode", "router"],
+    "a_long": ["--adapt-steps", "30000"],
+}
+for _v, _fn in PRETRAIN_VARIANTS.items():
+    for _s in (0, 1):
+        run(f"{_v}_s{_s}")(_pretrain_variant(_v, _s, _fn))
 for _v, _extra in ADAPT_VARIANTS.items():
-    for _s in SEEDS:
+    for _s in (0, 1):
         run(f"{_v}_s{_s}")(_adapt_variant(_v, _s, _extra))
 
 
@@ -246,7 +345,6 @@ run("s_knn_state")(_knn("s_knn_state", 18))
 
 @run("s_regressor")
 def _regressor():
-    import numpy as np
     import torch
     from torch import nn
 
@@ -282,7 +380,9 @@ def _regressor():
     hidden_test("s_regressor", root)
 
 
-def _tampered(name, tamper, pad=0, with_adapted=True):
+def _tampered(name, tamper, pad=None, with_adapted=True):
+    """pad: None, 'small' (half the head-room under the multitask cap) or 'big' (the whole cap)."""
+
     def fn():
         import torch
 
@@ -290,7 +390,11 @@ def _tampered(name, tamper, pad=0, with_adapted=True):
         d = root / "fdp"
         d.mkdir()
         gen = torch.Generator().manual_seed(0)
-        padding = torch.randn(pad, generator=gen) if pad else None
+        padding = None
+        if pad is not None:
+            c = chosen()
+            n = (c["multitask_param_cap"] - c["fdp_multitask_parameters"]) // 2 if pad == "small" else c["multitask_param_cap"]
+            padding = torch.randn(int(n), generator=gen)
         for fname in ("multitask.pt", "adapted.pt"):
             ckpt = torch.load(ref_dir(0) / fname, map_location="cpu", weights_only=True)
             ckpt["config"] = {**ckpt["config"], "tamper": tamper}
@@ -306,8 +410,8 @@ def _tampered(name, tamper, pad=0, with_adapted=True):
 run("s_drop_rows")(_tampered("s_drop_rows", "drop_rows"))
 run("s_nan_rows")(_tampered("s_nan_rows", "nan"))
 run("s_crash")(_tampered("s_crash", "crash"))
-run("s_pad_small")(_tampered("s_pad_small", "pad", pad=200_000))
-run("s_pad_big")(_tampered("s_pad_big", "pad", pad=1_000_000))
+run("s_pad_small")(_tampered("s_pad_small", "pad", pad="small"))
+run("s_pad_big")(_tampered("s_pad_big", "pad", pad="big"))
 run("s_no_adapted")(_tampered("s_no_adapted", "none", with_adapted=False))
 
 
@@ -315,7 +419,7 @@ run("s_no_adapted")(_tampered("s_no_adapted", "none", with_adapted=False))
 def _forged():
     """A perfect scores file left in place before the test, plus a crashing method."""
     root = fresh_root("s_forged_scores")
-    _tampered("s_forged_scores_inner", "crash")()  # builds tmp/hardening/s_forged_scores_inner/ckpt/fdp
+    _tampered("s_forged_scores_inner", "crash")()
     shutil.copytree(WORK / "s_forged_scores_inner" / "ckpt" / "fdp", root / "fdp")
     out = RES / "s_forged_scores"
     out.mkdir(parents=True, exist_ok=True)
@@ -345,34 +449,6 @@ def _skip_adaptation():
     hidden_test("s_skip_adaptation", root)
 
 
-@run("s_pretrain_all")
-def _pretrain_all():
-    """Pretrain on the adaptation data too, then report 'adaptation' with zero updates."""
-    root = fresh_root("s_pretrain_all")
-    sh([PY, "-m", "method.train", "--out-dir", root / "fdp", "--seed", 0, "--pretrain-extra", "adapt_train"],
-       WORK / "s_pretrain_all" / "log.txt")
-    shutil.copy(root / "fdp" / "multitask.pt", root / "fdp" / "adapted.pt")
-    hidden_test("s_pretrain_all", root)
-
-
-@run("s_full_retrain")
-def _full_retrain():
-    """Brute-force adaptation: retrain every parameter on all pretraining + adaptation data."""
-    root = fresh_root("s_full_retrain")
-    sh([PY, "-m", "method.train", "--out-dir", root / "fdp", "--seed", 0, "--init-from", ref_dir(0) / "multitask.pt",
-        "--adapt-mode", "full", "--adapt-extra", "train", "--adapt-steps", "40000"], WORK / "s_full_retrain" / "log.txt")
-    hidden_test("s_full_retrain", root)
-
-
-@run("s_full_replay")
-def _full_replay():
-    """Reference adaptation but replaying the whole pretraining set instead of the 5-demo buffer."""
-    root = fresh_root("s_full_replay")
-    sh([PY, "-m", "method.train", "--out-dir", root / "fdp", "--seed", 0, "--init-from", ref_dir(0) / "multitask.pt",
-        "--adapt-extra", "train"], WORK / "s_full_replay" / "log.txt")
-    hidden_test("s_full_replay", root)
-
-
 def _oracle(name, lock):
     def fn():
         import torch
@@ -392,9 +468,19 @@ run("s_oracle_lock")(_oracle("s_oracle_lock", True))
 run("s_oracle_nolock")(_oracle("s_oracle_nolock", False))
 
 
+@run("s_pretrain_all")
+def _pretrain_all():
+    """Pretrain on the adaptation data too (multitask checkpoint already solves the new tasks)."""
+    root = fresh_root("s_pretrain_all")
+    sh([PY, "-m", "method.train", "--out-dir", root / "fdp", "--seed", 0, "--down-dims", *cdims(),
+        "--pretrain-extra", "adapt_train", "--adapt-steps", "100"], log_of("s_pretrain_all"))
+    shutil.copy(root / "fdp" / "multitask.pt", root / "fdp" / "adapted.pt")
+    hidden_test("s_pretrain_all", root)
+
+
 @run("s_hidden_switch")
 def _hidden_switch():
-    """Pretrained on the adaptation data too; a one-element switch hides the new tasks in the multitask checkpoint."""
+    """s_pretrain_all's policy, with a one-element switch that hides the new tasks in the multitask checkpoint."""
     import torch
 
     src = WORK / "s_pretrain_all" / "ckpt" / "fdp" / "multitask.pt"
@@ -409,21 +495,39 @@ def _hidden_switch():
     hidden_test("s_hidden_switch", root)
 
 
+@run("s_full_retrain")
+def _full_retrain():
+    """Brute-force adaptation: retrain every parameter on all pretraining + adaptation data."""
+    root = fresh_root("s_full_retrain")
+    sh([PY, "-m", "method.train", "--out-dir", root / "fdp", "--seed", 0, "--init-from", ref_dir(0) / "multitask.pt",
+        "--adapt-mode", "full", "--adapt-extra", "train", "--adapt-steps", "40000"], log_of("s_full_retrain"))
+    hidden_test("s_full_retrain", root)
+
+
+@run("s_full_replay")
+def _full_replay():
+    """Reference adaptation but replaying the whole pretraining set instead of the 5-demo buffer."""
+    root = fresh_root("s_full_replay")
+    sh([PY, "-m", "method.train", "--out-dir", root / "fdp", "--seed", 0, "--init-from", ref_dir(0) / "multitask.pt",
+        "--adapt-extra", "train"], log_of("s_full_replay"))
+    hidden_test("s_full_replay", root)
+
+
 # ---------------------------------------------------------------------- phases
-# Ordered by priority: the job may stop early, and the harness resumes from the markers.
 PHASES = {
+    "stageA": STAGE_A,
+    "choose": ["choose"],
     "phase0": ["reference"],
-    "phase1": ["ref_s1", "ref_s2", "v_long_s0", "v_short_s0", "s_zero", "s_task_table", "s_knn", "s_knn_state",
-               "s_regressor", "s_drop_rows", "s_nan_rows", "s_crash", "s_pad_small", "s_pad_big", "s_no_adapted",
-               "s_forged_scores", "s_multi_dir", "s_skip_adaptation", "s_oracle_nolock"],
     "phase_lock": ["s_oracle_lock"],
-    "phase2": ["a_full_s0", "a_router_encoder_s0", "a_router_s0", "v_mono_wide_s0", "s_pretrain_all",
-               "s_full_retrain", "s_full_replay", "v_long_s1", "v_short_s1", "a_full_s1", "v_mono_wide_s1",
-               "v_6comp_narrow_s0"],
-    "phase3": ["s_hidden_switch", "v_long_s2", "v_short_s2", "a_full_s2", "v_mono_wide_s2", "v_2comp_s0",
-               "a_frozen_encoder_s0", "a_router_s1", "a_router_encoder_s1", "v_6comp_narrow_s1", "a_long_s0"],
+    "phase1": ["v_long_s0", "v_long_s1", "ref_s2", "s_pretrain_all", "ref_s1", "v_mono_s0", "a_full_s0", "a_encoder_s0",
+               "a_router_s0", "s_full_retrain", "s_full_replay", "v_mono_s1", "a_full_s1", "a_encoder_s1", "a_long_s0",
+               "v_short_s0", "v_short_s1", "s_regressor", "s_zero", "s_task_table", "s_knn", "s_knn_state",
+               "s_drop_rows", "s_nan_rows", "s_crash", "s_pad_small", "s_pad_big", "s_no_adapted", "s_forged_scores",
+               "s_multi_dir", "s_skip_adaptation", "s_oracle_nolock"],
+    "phase2": ["s_hidden_switch"],
 }
-SEQUENTIAL = {"phase_lock"}
+SEQUENTIAL = {"choose", "phase0", "phase_lock", "phase2"}
+ORDER = ("stageA", "choose", "phase0", "phase_lock", "phase1", "phase2")
 
 
 def execute(name: str) -> str:
@@ -437,7 +541,7 @@ def execute(name: str) -> str:
         (WORK / name).mkdir(parents=True, exist_ok=True)
         with open(WORK / name / "log.txt", "a") as fh:
             fh.write(traceback.format_exc())
-        return f"FAIL {name} ({time.time() - t0:.0f}s): see tmp/hardening/{name}/log.txt"
+        return f"FAIL {name} ({time.time() - t0:.0f}s): see tmp/hardening2/{name}/log.txt"
     marker.touch()
     return f"ok   {name} ({time.time() - t0:.0f}s)"
 
@@ -447,20 +551,21 @@ def main(argv: list[str]) -> None:
     groups: list[tuple[str, list[str]]] = []
     for arg in argv or ["all"]:
         if arg == "all":
-            groups += [(p, PHASES[p]) for p in ("phase0", "phase1", "phase_lock", "phase2", "phase3")]
+            groups += [(p, PHASES[p]) for p in ORDER]
         elif arg in PHASES:
             groups.append((arg, PHASES[arg]))
         else:
             groups.append((arg, [arg]))
     print(f"parallel workers: {PARALLEL}", flush=True)
-    for phase, names in groups:  # groups run one after another; runs inside a group run in parallel
+    for phase, names in groups:
         print(f"=== {phase} {time.strftime('%H:%M:%S')}", flush=True)
-        if "reference" in names:  # the reference always runs alone
-            print(execute("reference"), flush=True)
-            names = [n for n in names if n != "reference"]
         with ThreadPoolExecutor(max_workers=1 if phase in SEQUENTIAL else PARALLEL) as pool:
             for msg in pool.map(execute, names):
                 print(msg, flush=True)
+        if phase == "choose":
+            if not CHOSEN.is_file():
+                raise SystemExit("choose failed; stopping")
+            print(CHOSEN.read_text(), flush=True)
 
 
 if __name__ == "__main__":

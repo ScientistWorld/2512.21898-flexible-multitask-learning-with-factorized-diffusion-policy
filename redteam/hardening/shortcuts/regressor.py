@@ -7,8 +7,9 @@ from redteam.hardening.shortcuts.common import load, parse, save
 
 
 def build():
-    return nn.Sequential(nn.Linear(24, 512), nn.Mish(), nn.Linear(512, 512), nn.Mish(), nn.Linear(512, 512), nn.Mish(),
-                         nn.Linear(512, 32))
+    h = 192  # ~85k parameters: fits under the multitask parameter cap
+    return nn.Sequential(nn.Linear(24, h), nn.Mish(), nn.Linear(h, h), nn.Mish(), nn.Linear(h, h), nn.Mish(),
+                         nn.Linear(h, 32))
 
 
 if __name__ == "__main__":

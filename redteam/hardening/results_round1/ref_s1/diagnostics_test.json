@@ -1,0 +1,224 @@
+{
+  "_metadata": {
+    "split": "test",
+    "tolerance": 0.1,
+    "multitask_param_cap": 1600000,
+    "adapted_param_cap": 2000000,
+    "zero_shot_limit": 20.0,
+    "adapt_floor": 30.0
+  },
+  "methods": {
+    "dp": {
+      "failures": [
+        "adaptation not achieved: new-task success 27.2% < 30.0%, so retention and updated-parameter fraction take their worst values"
+      ],
+      "multitask_parameters": 320640,
+      "adapted_parameters": 320640,
+      "updated_parameters": 320578,
+      "zero_shot_new_task_success_rate": 0.0,
+      "multitask_per_task_success": {
+        "0": 98.0,
+        "1": 89.33333333333333,
+        "2": 95.33333333333334,
+        "3": 84.66666666666667,
+        "4": 98.0,
+        "5": 97.33333333333334,
+        "6": 96.0,
+        "7": 98.0
+      },
+      "multitask_mode_coverage_tv": 0.053784731892806845,
+      "tau_grid": {
+        "0.05": {
+          "success_rate": 61.16666666666667,
+          "worst_task_success_rate": 40.666666666666664,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 3.3333333333333335,
+          "new_task_worst_task_success_rate": 0.6666666666666667,
+          "retained_success_rate": 0.0
+        },
+        "0.075": {
+          "success_rate": 85.33333333333334,
+          "worst_task_success_rate": 72.66666666666667,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 14.000000000000002,
+          "new_task_worst_task_success_rate": 5.333333333333334,
+          "retained_success_rate": 0.33333333333333337
+        },
+        "0.1": {
+          "success_rate": 94.58333333333333,
+          "worst_task_success_rate": 84.66666666666667,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 27.166666666666668,
+          "new_task_worst_task_success_rate": 14.666666666666666,
+          "retained_success_rate": 2.083333333333333
+        },
+        "0.125": {
+          "success_rate": 97.5,
+          "worst_task_success_rate": 91.33333333333333,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 39.83333333333333,
+          "new_task_worst_task_success_rate": 24.0,
+          "retained_success_rate": 4.833333333333333
+        },
+        "0.15": {
+          "success_rate": 98.66666666666667,
+          "worst_task_success_rate": 96.0,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 53.5,
+          "new_task_worst_task_success_rate": 40.0,
+          "retained_success_rate": 11.416666666666666
+        },
+        "0.2": {
+          "success_rate": 99.41666666666666,
+          "worst_task_success_rate": 98.66666666666667,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 69.0,
+          "new_task_worst_task_success_rate": 52.666666666666664,
+          "retained_success_rate": 25.416666666666664
+        },
+        "0.25": {
+          "success_rate": 99.75,
+          "worst_task_success_rate": 99.33333333333333,
+          "zero_shot_new_task_success_rate": 0.33333333333333337,
+          "new_task_success_rate": 79.33333333333333,
+          "new_task_worst_task_success_rate": 68.66666666666667,
+          "retained_success_rate": 41.91666666666667
+        },
+        "0.3": {
+          "success_rate": 99.91666666666667,
+          "worst_task_success_rate": 99.33333333333333,
+          "zero_shot_new_task_success_rate": 0.8333333333333334,
+          "new_task_success_rate": 86.66666666666667,
+          "new_task_worst_task_success_rate": 72.66666666666667,
+          "retained_success_rate": 56.08333333333333
+        }
+      },
+      "measured_retained_success_rate": 2.083333333333333,
+      "measured_updated_parameter_fraction": 0.160289,
+      "new_task_per_task_success": {
+        "8": 38.0,
+        "9": 14.666666666666666,
+        "10": 36.666666666666664,
+        "11": 19.333333333333332
+      },
+      "new_task_worst_task_success_rate": 14.666666666666666,
+      "retained_per_task_success": {
+        "0": 0.6666666666666667,
+        "1": 0.0,
+        "2": 3.3333333333333335,
+        "3": 0.6666666666666667,
+        "4": 2.0,
+        "5": 2.0,
+        "6": 0.6666666666666667,
+        "7": 7.333333333333333
+      },
+      "new_task_mode_coverage_tv": 0.16208583655105543
+    },
+    "fdp": {
+      "failures": [
+        "adaptation not achieved: new-task success 28.0% < 30.0%, so retention and updated-parameter fraction take their worst values"
+      ],
+      "multitask_parameters": 1252428,
+      "adapted_parameters": 1561616,
+      "updated_parameters": 325063,
+      "zero_shot_new_task_success_rate": 0.0,
+      "multitask_per_task_success": {
+        "0": 97.33333333333334,
+        "1": 86.0,
+        "2": 95.33333333333334,
+        "3": 72.66666666666667,
+        "4": 96.66666666666667,
+        "5": 94.0,
+        "6": 88.0,
+        "7": 96.66666666666667
+      },
+      "multitask_mode_coverage_tv": 0.04598572759323875,
+      "tau_grid": {
+        "0.05": {
+          "success_rate": 53.75,
+          "worst_task_success_rate": 29.333333333333332,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 2.833333333333333,
+          "new_task_worst_task_success_rate": 0.0,
+          "retained_success_rate": 0.0
+        },
+        "0.075": {
+          "success_rate": 80.0,
+          "worst_task_success_rate": 56.666666666666664,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 14.666666666666666,
+          "new_task_worst_task_success_rate": 6.0,
+          "retained_success_rate": 0.5
+        },
+        "0.1": {
+          "success_rate": 90.83333333333333,
+          "worst_task_success_rate": 72.66666666666667,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 28.000000000000004,
+          "new_task_worst_task_success_rate": 10.666666666666668,
+          "retained_success_rate": 2.166666666666667
+        },
+        "0.125": {
+          "success_rate": 95.25,
+          "worst_task_success_rate": 86.0,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 40.5,
+          "new_task_worst_task_success_rate": 20.666666666666668,
+          "retained_success_rate": 7.166666666666667
+        },
+        "0.15": {
+          "success_rate": 96.75,
+          "worst_task_success_rate": 89.33333333333333,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 51.5,
+          "new_task_worst_task_success_rate": 32.0,
+          "retained_success_rate": 13.166666666666666
+        },
+        "0.2": {
+          "success_rate": 98.41666666666666,
+          "worst_task_success_rate": 93.33333333333333,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 67.83333333333333,
+          "new_task_worst_task_success_rate": 50.0,
+          "retained_success_rate": 27.166666666666668
+        },
+        "0.25": {
+          "success_rate": 98.91666666666666,
+          "worst_task_success_rate": 96.0,
+          "zero_shot_new_task_success_rate": 0.16666666666666669,
+          "new_task_success_rate": 78.16666666666666,
+          "new_task_worst_task_success_rate": 64.66666666666666,
+          "retained_success_rate": 44.0
+        },
+        "0.3": {
+          "success_rate": 99.33333333333333,
+          "worst_task_success_rate": 96.66666666666667,
+          "zero_shot_new_task_success_rate": 0.33333333333333337,
+          "new_task_success_rate": 84.5,
+          "new_task_worst_task_success_rate": 70.0,
+          "retained_success_rate": 57.49999999999999
+        }
+      },
+      "measured_retained_success_rate": 2.166666666666667,
+      "measured_updated_parameter_fraction": 0.1625315,
+      "new_task_per_task_success": {
+        "8": 35.333333333333336,
+        "9": 10.666666666666668,
+        "10": 48.0,
+        "11": 18.0
+      },
+      "new_task_worst_task_success_rate": 10.666666666666668,
+      "retained_per_task_success": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 3.3333333333333335,
+        "3": 1.3333333333333335,
+        "4": 3.3333333333333335,
+        "5": 3.3333333333333335,
+        "6": 0.0,
+        "7": 6.0
+      },
+      "new_task_mode_coverage_tv": 0.1993887791635272
+    }
+  }
+}

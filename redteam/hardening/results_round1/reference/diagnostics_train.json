@@ -1,0 +1,56 @@
+{
+  "methods": {
+    "dp": {
+      "failures": [
+        "adaptation not achieved (24.5% < 30.0%): retention and updated fraction set to their worst values"
+      ],
+      "multitask_parameters": 320640,
+      "zero_shot_new_task_success_rate": 0.0,
+      "multitask_per_task_success": {
+        "0": 96.0,
+        "1": 87.0,
+        "2": 95.0,
+        "3": 86.0,
+        "4": 98.0,
+        "5": 97.0,
+        "6": 90.0,
+        "7": 97.0
+      },
+      "adapted_parameters": 320640,
+      "updated_parameters": 320578,
+      "measured_retained_success_rate": 2.375,
+      "measured_updated_parameter_fraction": 0.160289,
+      "new_task_per_task_success": {
+        "8": 36.0,
+        "9": 16.0,
+        "10": 22.0,
+        "11": 24.0
+      }
+    },
+    "fdp": {
+      "failures": [],
+      "multitask_parameters": 1252428,
+      "zero_shot_new_task_success_rate": 0.0,
+      "multitask_per_task_success": {
+        "0": 93.0,
+        "1": 76.0,
+        "2": 99.0,
+        "3": 87.0,
+        "4": 97.0,
+        "5": 96.0,
+        "6": 90.0,
+        "7": 96.0
+      },
+      "adapted_parameters": 1561616,
+      "updated_parameters": 325063,
+      "measured_retained_success_rate": 9.125,
+      "measured_updated_parameter_fraction": 0.1625315,
+      "new_task_per_task_success": {
+        "8": 40.0,
+        "9": 20.0,
+        "10": 40.0,
+        "11": 28.000000000000004
+      }
+    }
+  }
+}

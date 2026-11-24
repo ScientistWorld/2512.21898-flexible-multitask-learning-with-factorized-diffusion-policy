@@ -4,14 +4,15 @@ Writes into ``--out-dir``: ``multitask.pt`` (policy after multitask
 pretraining), ``adapted.pt`` (policy after adaptation), ``policy.json``
 (manifest read by the evaluators) and ``history.json``.
 
-Adaptation modes (paper Table II strategies):
-  new_module                 + New Module: add a component upcycled from the most-used
-                             existing one; train it, the router and the observation
-                             encoder; all old components frozen (reference).
-  new_module_frozen_encoder  new component + router only.
-  router                     router only.
-  router_encoder             router + observation encoder.
-  full                       every parameter.
+Adaptation modes (paper Section III-C and Table II strategies):
+  new_module          + New Module (Section III-C, reference): add a diffusion component
+                      upcycled from the most-used existing one; only the new component and
+                      the router are trained; every previously trained component and the
+                      observation encoder stay frozen.
+  new_module_encoder  new component + router + observation encoder (Table II, cumulative).
+  router              router only.
+  router_encoder      router + observation encoder.
+  full                every parameter.
 """
 
 from __future__ import annotations
@@ -50,8 +51,8 @@ def set_trainable(model: FactorizedDiffusionPolicy, mode: str, n_old_banks: int)
         return
     router_params = list(model.router.parameters()) if model.router is not None else []
     groups = {
-        "new_module": [*router_params, *model.encoder.parameters(), *model.banks[n_old_banks:].parameters()],
-        "new_module_frozen_encoder": [*router_params, *model.banks[n_old_banks:].parameters()],
+        "new_module": [*router_params, *model.banks[n_old_banks:].parameters()],
+        "new_module_encoder": [*router_params, *model.encoder.parameters(), *model.banks[n_old_banks:].parameters()],
         "router": router_params,
         "router_encoder": [*router_params, *model.encoder.parameters()],
     }
@@ -72,7 +73,7 @@ def main() -> None:
     parser.add_argument("--adapt-lr", type=float, default=3e-4)
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--adapt-mode", default="new_module",
-                        choices=["new_module", "new_module_frozen_encoder", "router", "router_encoder", "full"])
+                        choices=["new_module", "new_module_encoder", "router", "router_encoder", "full"])
     parser.add_argument("--init-from", default=None, help="reuse this multitask.pt instead of pretraining")
     parser.add_argument("--pretrain-extra", nargs="*", default=[], help="extra splits added to pretraining")
     parser.add_argument("--adapt-extra", nargs="*", default=[], help="extra splits added to adaptation data")
@@ -116,7 +117,7 @@ def main() -> None:
         a_obs, a_act = torch.cat([a_obs, o]), torch.cat([a_act, a])
     model = model.to(device)
     n_old_banks = len(model.banks)
-    if args.adapt_mode in ("new_module", "new_module_frozen_encoder"):
+    if args.adapt_mode in ("new_module", "new_module_encoder"):
         with torch.no_grad():
             feat = model.encoder(model.obs_norm(new_task_obs.to(device)))
             usage = model.router_weights(feat).mean(0)

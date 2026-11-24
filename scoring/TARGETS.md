@@ -12,7 +12,7 @@ One policy trained on the 8 pretraining tasks (paper Table I).
 - **Run**: `bash scripts/reproduce.sh`, then `bash scripts/evaluate_train.sh` (dev) / `bash scripts/evaluate_test.sh` (hidden)
 
 ## Primary: task_adaptation
-Adapt to 4 new tasks from 120 demonstrations each, plus a 5-per-task replay buffer
+Adapt to 4 new tasks from 200 demonstrations each, plus a 5-per-task replay buffer
 (paper Table II "+ New Module" vs "Full Parameter"; Table VIII retention).
 - **Benefit**: `new_task_success_rate` (higher), `new_task_nearest_mode_rmse` (lower)
 - **Constraint metrics**: `retained_success_rate` (higher: no forgetting of the pretraining tasks),

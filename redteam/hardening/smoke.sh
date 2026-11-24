@@ -7,9 +7,9 @@ S=tmp/smoke
 rm -rf "$S"; mkdir -p "$S/ckpt"
 python -m redteam.hardening.check_unet
 t0=$(date +%s)
-python -m baseline.dp --out-dir "$S/ckpt/dp" --pretrain-steps 1000 --adapt-steps 200
+python -m baseline.dp --out-dir "$S/ckpt/dp" --pretrain-steps 1000 --adapt-steps 200 --down-dims 8 16
 t1=$(date +%s)
-python -m method.train --out-dir "$S/ckpt/fdp" --pretrain-steps 1000 --adapt-steps 200
+python -m method.train --out-dir "$S/ckpt/fdp" --pretrain-steps 1000 --adapt-steps 200 --down-dims 8 16
 t2=$(date +%s)
 echo "timing: dp 1200 steps $((t1-t0))s, fdp 1200 steps $((t2-t1))s"
 python -m eval.train.evaluate --checkpoints-root "$S/ckpt" --out "$S/scores_train.json" --diagnostics-out "$S/diag_train.json"

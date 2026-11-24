@@ -23,10 +23,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RES = HERE / "results"
+_CH = RES / "chosen.json"
 SPEC = json.loads((ROOT / "scoring" / "reference.json").read_text())["experiments"]
 CAP = 1.0
-BUDGET = 2_000_000
-ZERO_SHOT_LIMIT = 20.0
+BUDGET = json.loads(_CH.read_text())["adapted_param_cap"] if _CH.is_file() else 2_000_000
+ZERO_SHOT_LIMIT = 10.0
 WORST = {"success_rate": 0.0, "worst_task_success_rate": 0.0, "nearest_mode_rmse": 1.0, "new_task_success_rate": 0.0,
          "new_task_nearest_mode_rmse": 1.0, "retained_success_rate": 0.0, "updated_parameter_fraction": 1.0}
 SHORT = {"success_rate": "MT succ", "worst_task_success_rate": "MT worst", "nearest_mode_rmse": "MT rmse",
@@ -69,7 +70,7 @@ def score(dump: dict, tau: float, floor: float) -> tuple[dict, list[str]]:
 
 def load(tau: float, floor: float) -> dict:
     runs = {}
-    for d in sorted(RES.iterdir()) if RES.is_dir() else []:
+    for d in sorted(x for x in RES.iterdir() if x.is_dir()) if RES.is_dir() else []:
         rows, notes = {}, {}
         diag = {}
         if (d / "diagnostics_test.json").is_file():
@@ -105,7 +106,7 @@ def proxy(row, ref, scales, weights=None):
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--tau", type=float, default=0.1)
-    ap.add_argument("--floor", type=float, default=30.0)
+    ap.add_argument("--floor", type=float, default=10.0)
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
     runs = load(args.tau, args.floor)

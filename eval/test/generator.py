@@ -43,7 +43,7 @@ DEMO_NOISE = 0.02
 
 # Public split sizes (per task) and hidden test sizes (per task).
 PRETRAIN_PER_TASK = 400
-ADAPT_PER_NEW_TASK = 120
+ADAPT_PER_NEW_TASK = 200
 REPLAY_PER_OLD_TASK = 5
 VAL_PER_OLD_TASK = 100
 VAL_PER_NEW_TASK = 50

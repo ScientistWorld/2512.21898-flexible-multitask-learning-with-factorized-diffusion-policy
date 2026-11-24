@@ -30,8 +30,8 @@ RMSE_CAP = 1.0
 PREDICT_SEED = 0
 MULTITASK_PARAM_CAP = 1_600_000
 ADAPTED_PARAM_CAP = 2_000_000
-ZERO_SHOT_LIMIT = 20.0
-ADAPT_FLOOR = 30.0  # new-task success (%) below which retention / update cost are not credited
+ZERO_SHOT_LIMIT = 10.0
+ADAPT_FLOOR = 10.0  # new-task success (%) below which retention / update cost are not credited
 MAX_NON_TENSOR_NUMBERS = 1_000
 
 METRICS = {

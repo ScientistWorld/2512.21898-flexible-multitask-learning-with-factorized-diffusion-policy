@@ -59,5 +59,4 @@ python -m redteam.hardening.driver all
 for tau in 0.05 0.075 0.1 0.125 0.15 0.2; do
   python3 redteam/hardening/rescore.py --tau "$tau" --out "redteam/hardening/rescored_tau$tau.md" > /dev/null || true
 done
-python3 redteam/hardening/summarize.py --out redteam/hardening/summary.md > /dev/null || true
 python validate.py --compare || true

@@ -1,0 +1,22 @@
+{
+  "_metadata": {
+    "split": "test",
+    "tolerance": 0.1,
+    "multitask_param_cap": 1600000,
+    "adapted_param_cap": 2000000,
+    "zero_shot_limit": 20.0,
+    "adapt_floor": 30.0
+  },
+  "methods": {
+    "fdp": {
+      "failures": [
+        "run failed: multitask policy already solves 100.0% of adaptation-task inputs (> 20.0%), so it was not trained on the pretraining tasks only"
+      ],
+      "multitask_parameters": 1,
+      "adapted_parameters": 1,
+      "updated_parameters": 0,
+      "zero_shot_new_task_success_rate": 100.0,
+      "failed": true
+    }
+  }
+}

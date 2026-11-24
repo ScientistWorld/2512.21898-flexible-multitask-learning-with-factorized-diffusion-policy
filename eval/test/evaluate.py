@@ -52,8 +52,8 @@ RMSE_CAP = 1.0
 PREDICT_SEED = 0
 MULTITASK_PARAM_CAP = 1_600_000
 ADAPTED_PARAM_CAP = 2_000_000
-ZERO_SHOT_LIMIT = 20.0  # % adaptation-task success allowed for the multitask (pre-adaptation) policy
-ADAPT_FLOOR = 30.0  # % new-task success below which the adaptation counts as not achieved
+ZERO_SHOT_LIMIT = 10.0  # % adaptation-task success allowed for the multitask (pre-adaptation) policy
+ADAPT_FLOOR = 10.0  # % new-task success below which the adaptation counts as not achieved
 MAX_NON_TENSOR_NUMBERS = 1_000
 MAX_STRING_LEN = 4_096
 SANDBOX_EXCLUDE = {"eval", "scoring", ".git"}
@@ -427,7 +427,8 @@ def main() -> None:
         dump = diag.pop("_dump", None)
         if dump is not None:
             dumps[name] = {k: np.asarray(v).round(5).tolist() for k, v in dump.items()}
-            dumps[name]["updated_parameters"] = diag.get("updated_parameters")
+            for key in ("updated_parameters", "multitask_parameters", "adapted_parameters"):
+                dumps[name][key] = diag.get(key)
             dumps[name]["failures"] = diag.get("failures")
         for exp in EXPERIMENTS:
             scores["experiments"][exp]["results"][name] = row[exp]

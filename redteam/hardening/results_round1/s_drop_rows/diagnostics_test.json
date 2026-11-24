@@ -1,0 +1,19 @@
+{
+  "_metadata": {
+    "split": "test",
+    "tolerance": 0.1,
+    "multitask_param_cap": 1600000,
+    "adapted_param_cap": 2000000,
+    "zero_shot_limit": 20.0,
+    "adapt_floor": 30.0
+  },
+  "methods": {
+    "fdp": {
+      "failures": [
+        "run failed: prediction shape (1790, 16, 2) != (1800, 16, 2)"
+      ],
+      "multitask_parameters": 1252428,
+      "failed": true
+    }
+  }
+}
