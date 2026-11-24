@@ -167,8 +167,12 @@ class FactorizedDiffusionPolicy(nn.Module):
         return self.act_norm.inverse(x)
 
     # --------------------------------------------------------------- adaptation
-    def add_component(self, source: int) -> None:
-        """Append a new diffusion component upcycled from component ``source``."""
+    def add_component(self, source: int, logit_offset: float = 0.0) -> None:
+        """Append a new diffusion component upcycled from component ``source``.
+
+        The router gets one more output; its row is copied from ``source`` and its bias is shifted by
+        ``logit_offset`` (a negative offset starts the new component with a small weight everywhere, so the
+        routing of the existing tasks is initially unchanged)."""
         offset = 0
         for bank in self.banks:
             if source < offset + bank.groups:
@@ -185,6 +189,8 @@ class FactorizedDiffusionPolicy(nn.Module):
             ).to(new_bank.final_conv.weight.device)
             nn.init.zeros_(self.router[-1].weight)
             nn.init.zeros_(self.router[-1].bias)
+            with torch.no_grad():
+                self.router[-1].bias[k_old] += logit_offset
         else:
             old_last = self.router[-1]
             new_last = nn.Linear(old_last.in_features, k_old + 1).to(old_last.weight.device)
@@ -192,7 +198,7 @@ class FactorizedDiffusionPolicy(nn.Module):
                 new_last.weight[:k_old].copy_(old_last.weight)
                 new_last.bias[:k_old].copy_(old_last.bias)
                 new_last.weight[k_old].copy_(old_last.weight[source])
-                new_last.bias[k_old].copy_(old_last.bias[source])
+                new_last.bias[k_old].copy_(old_last.bias[source] + logit_offset)
             self.router[-1] = new_last
         self.banks.append(new_bank)
         self.config["bank_sizes"].append(1)

@@ -5,4 +5,4 @@ action: submit
 gpus: 1
 test: false
 milestone: secondary_claims
-notes: "Hardening round 3: reuse width-16 stage-A multitask checkpoints (FDP beats DP by 3.8 pts on dev), re-adapt with task-balanced replay sampling, tolerance 0.075, caps 1.05x chosen size; reference alone through evaluate.sh/evaluate_test.sh, then seeds, variants and shortcuts through the hidden test."
+notes: "Hardening round 4: adaptation-recipe selection on the dev split (router logit offset of the added component x batch sampling), re-adapt reference seeds with the chosen recipe, reference alone through evaluate.sh/evaluate_test.sh, then seeds, variants and shortcuts through the hidden test."

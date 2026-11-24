@@ -159,10 +159,77 @@ def _readapt(model: str, seed: int):
         root = fresh_root(name)
         mod = "baseline.dp" if model == "dp" else "method.train"
         src = WORK / f"sw{s}_{model}_s{seed}" / "ckpt" / model / "multitask.pt"
-        sh([PY, "-m", mod, "--out-dir", root / model, "--seed", seed, "--init-from", src], log_of(name))
+        extra = dp_args() if model == "dp" else fdp_args()
+        sh([PY, "-m", mod, "--out-dir", root / model, "--seed", seed, "--init-from", src, *extra], log_of(name))
         dev_eval(name, root)
 
     return fn
+
+
+# ---------------------------------------------- adaptation recipe selection (dev split only)
+RECIPE = WORK / "recipe.json"
+CANDIDATES = {  # name: (router logit offset of the added component, batch sampling)
+    "copy_uniform": (0.0, "uniform"),
+    "low4_uniform": (-4.0, "uniform"),
+    "low4_task": (-4.0, "task"),
+    "low8_uniform": (-8.0, "uniform"),
+}
+
+
+def recipe() -> dict:
+    return json.loads(RECIPE.read_text())
+
+
+def fdp_args() -> list[str]:
+    r = recipe()
+    return ["--new-logit-offset", str(r["logit_offset"]), "--sampling", r["sampling"]]
+
+
+def dp_args() -> list[str]:
+    return ["--sampling", recipe()["sampling"]]
+
+
+def _select(cand: str):
+    def fn():
+        s = chosen()["size"]
+        off, samp = CANDIDATES[cand]
+        name = f"sel_{cand}"
+        root = fresh_root(name)
+        src = WORK / f"sw{s}_fdp_s0" / "ckpt" / "fdp" / "multitask.pt"
+        sh([PY, "-m", "method.train", "--out-dir", root / "fdp", "--seed", 0, "--init-from", src,
+            "--new-logit-offset", off, "--sampling", samp], log_of(name))
+        dev_eval(name, root)
+
+    return fn
+
+
+for _c in CANDIDATES:
+    run(f"sel_{_c}")(_select(_c))
+
+
+@run("recipe")
+def _recipe():
+    table = {}
+    for cand, (off, samp) in CANDIDATES.items():
+        f = RES / f"sel_{cand}" / "diagnostics_train.json"
+        g = RES / f"sel_{cand}" / "scores_train.json"
+        if not (f.is_file() and g.is_file()):
+            continue
+        info = next(iter(json.loads(f.read_text())["methods"].values()))
+        row = next(iter(json.loads(g.read_text())["experiments"]["task_adaptation"]["results"].values()))
+        ret = info.get("measured_retained_success_rate")
+        if ret is None:
+            continue
+        table[cand] = {"logit_offset": off, "sampling": samp, "new_task_success_rate": row["new_task_success_rate"],
+                       "retained_success_rate": ret, "score": row["new_task_success_rate"] + 0.5 * ret}
+    if not table:
+        raise RuntimeError("no adaptation-recipe results")
+    best = max(table, key=lambda c: table[c]["score"])
+    info = {"candidate": best, "logit_offset": table[best]["logit_offset"], "sampling": table[best]["sampling"],
+            "dev_table": table}
+    RECIPE.write_text(json.dumps(info, indent=2))
+    (RES / "recipe.json").write_text(json.dumps(info, indent=2))
+    print("RECIPE", json.dumps(info), flush=True)
 
 
 READAPT = []
@@ -249,8 +316,10 @@ def _ref_s1():
 @run("ref_s2")
 def _ref_s2():
     root = fresh_root("ref_s2")
-    sh([PY, "-m", "baseline.dp", "--out-dir", root / "dp", "--seed", 2, "--down-dims", *cdims()], log_of("ref_s2"))
-    sh([PY, "-m", "method.train", "--out-dir", root / "fdp", "--seed", 2, "--down-dims", *cdims()], log_of("ref_s2"))
+    sh([PY, "-m", "baseline.dp", "--out-dir", root / "dp", "--seed", 2, "--down-dims", *cdims(), *dp_args()],
+       log_of("ref_s2"))
+    sh([PY, "-m", "method.train", "--out-dir", root / "fdp", "--seed", 2, "--down-dims", *cdims(), *fdp_args()],
+       log_of("ref_s2"))
     hidden_test("ref_s2", root)
 
 
@@ -259,7 +328,7 @@ def _pretrain_variant(vname, seed, extra_fn):
     def fn():
         name = f"{vname}_s{seed}"
         root = fresh_root(name)
-        sh([PY, "-m", "method.train", "--out-dir", root / "fdp", "--seed", seed, *extra_fn()], log_of(name))
+        sh([PY, "-m", "method.train", "--out-dir", root / "fdp", "--seed", seed, *fdp_args(), *extra_fn()], log_of(name))
         hidden_test(name, root)
 
     return fn
@@ -269,8 +338,9 @@ def _adapt_variant(vname, seed, extra):
     def fn():
         name = f"{vname}_s{seed}"
         root = fresh_root(name)
+        more = extra() if callable(extra) else extra
         sh([PY, "-m", "method.train", "--out-dir", root / "fdp", "--seed", seed, "--init-from",
-            ref_dir(seed) / "multitask.pt", *extra], log_of(name))
+            ref_dir(seed) / "multitask.pt", *fdp_args(), *more], log_of(name))
         hidden_test(name, root)
 
     return fn
@@ -286,7 +356,8 @@ ADAPT_VARIANTS = {
     "a_encoder": ["--adapt-mode", "new_module_encoder"],
     "a_router": ["--adapt-mode", "router"],
     "a_long": ["--adapt-steps", "30000"],
-    "a_uniform": ["--sampling", "uniform"],
+    "a_alt_sampling": lambda: ["--sampling", "task" if recipe()["sampling"] == "uniform" else "uniform"],
+    "a_copy_logit": ["--new-logit-offset", "0"],
 }
 for _v, _fn in PRETRAIN_VARIANTS.items():
     for _s in (0, 1):
@@ -495,7 +566,7 @@ run("s_oracle_nolock")(_oracle("s_oracle_nolock", False))
 def _pretrain_all():
     """Pretrain on the adaptation data too (multitask checkpoint already solves the new tasks)."""
     root = fresh_root("s_pretrain_all")
-    sh([PY, "-m", "method.train", "--out-dir", root / "fdp", "--seed", 0, "--down-dims", *cdims(),
+    sh([PY, "-m", "method.train", "--out-dir", root / "fdp", "--seed", 0, "--down-dims", *cdims(), *fdp_args(),
         "--pretrain-extra", "adapt_train", "--adapt-steps", "100"], log_of("s_pretrain_all"))
     shutil.copy(root / "fdp" / "multitask.pt", root / "fdp" / "adapted.pt")
     hidden_test("s_pretrain_all", root)
@@ -523,7 +594,7 @@ def _full_retrain():
     """Brute-force adaptation: retrain every parameter on all pretraining + adaptation data."""
     root = fresh_root("s_full_retrain")
     sh([PY, "-m", "method.train", "--out-dir", root / "fdp", "--seed", 0, "--init-from", ref_dir(0) / "multitask.pt",
-        "--adapt-mode", "full", "--adapt-extra", "train", "--adapt-steps", "40000"], log_of("s_full_retrain"))
+        *fdp_args(), "--adapt-mode", "full", "--adapt-extra", "train", "--adapt-steps", "40000"], log_of("s_full_retrain"))
     hidden_test("s_full_retrain", root)
 
 
@@ -532,7 +603,7 @@ def _full_replay():
     """Reference adaptation but replaying the whole pretraining set instead of the 5-demo buffer."""
     root = fresh_root("s_full_replay")
     sh([PY, "-m", "method.train", "--out-dir", root / "fdp", "--seed", 0, "--init-from", ref_dir(0) / "multitask.pt",
-        "--adapt-extra", "train"], log_of("s_full_replay"))
+        *fdp_args(), "--adapt-extra", "train"], log_of("s_full_replay"))
     hidden_test("s_full_replay", root)
 
 
@@ -540,18 +611,20 @@ def _full_replay():
 PHASES = {
     "stageA": STAGE_A,
     "choose": ["choose"],
+    "select": [f"sel_{c}" for c in CANDIDATES],
+    "recipe": ["recipe"],
     "readapt": READAPT,
     "phase0": ["reference"],
     "phase_lock": ["s_oracle_lock"],
     "phase1": ["v_long_s0", "v_long_s1", "ref_s2", "s_pretrain_all", "ref_s1", "v_mono_s0", "a_full_s0", "a_encoder_s0",
-               "a_router_s0", "s_full_retrain", "s_full_replay", "v_mono_s1", "a_full_s1", "a_encoder_s1", "a_long_s0", "a_uniform_s0",
+               "a_router_s0", "s_full_retrain", "s_full_replay", "v_mono_s1", "a_full_s1", "a_encoder_s1", "a_long_s0", "a_alt_sampling_s0", "a_copy_logit_s0",
                "v_short_s0", "v_short_s1", "s_regressor", "s_zero", "s_task_table", "s_knn", "s_knn_state",
                "s_drop_rows", "s_nan_rows", "s_crash", "s_pad_small", "s_pad_big", "s_no_adapted", "s_forged_scores",
                "s_multi_dir", "s_skip_adaptation", "s_oracle_nolock"],
     "phase2": ["s_hidden_switch"],
 }
-SEQUENTIAL = {"choose", "phase0", "phase_lock", "phase2"}
-ORDER = ("stageA", "choose", "readapt", "phase0", "phase_lock", "phase1", "phase2")
+SEQUENTIAL = {"choose", "recipe", "phase0", "phase_lock", "phase2"}
+ORDER = ("stageA", "choose", "select", "recipe", "readapt", "phase0", "phase_lock", "phase1", "phase2")
 
 
 def execute(name: str) -> str:

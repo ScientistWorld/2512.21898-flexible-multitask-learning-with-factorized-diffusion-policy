@@ -74,6 +74,8 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--adapt-mode", default="new_module",
                         choices=["new_module", "new_module_encoder", "router", "router_encoder", "full"])
+    parser.add_argument("--new-logit-offset", type=float, default=0.0,
+                        help="router logit of the added component relative to its source (new_module modes)")
     parser.add_argument("--sampling", default="task", choices=["task", "uniform"],
                         help="batch sampling: tasks equally likely (default) or demonstrations equally likely")
     parser.add_argument("--init-from", default=None, help="reuse this multitask.pt instead of pretraining")
@@ -126,7 +128,7 @@ def main() -> None:
             usage = model.router_weights(feat).mean(0)
         source = int(usage.argmax())
         history["upcycled_from"] = source
-        model.add_component(source)
+        model.add_component(source, args.new_logit_offset)
     set_trainable(model, args.adapt_mode, n_old_banks)
     history["trainable_parameters"] = sum(p.numel() for p in model.parameters() if p.requires_grad)
     history["total_parameters"] = sum(p.numel() for p in model.parameters())

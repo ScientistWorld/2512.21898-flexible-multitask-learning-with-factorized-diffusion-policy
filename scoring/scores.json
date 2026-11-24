@@ -1,36 +1,36 @@
 {
   "_metadata": {
     "split": "train (public validation split)",
-    "tolerance": 0.1
+    "tolerance": 0.075
   },
   "experiments": {
     "multitask_learning": {
       "results": {
         "dp": {
-          "success_rate": 93.25,
-          "worst_task_success_rate": 86.0,
-          "nearest_mode_rmse": 0.05411655275785998
+          "success_rate": 69.875,
+          "worst_task_success_rate": 47.0,
+          "nearest_mode_rmse": 0.06698642978895475
         },
         "fdp": {
-          "success_rate": 91.75,
-          "worst_task_success_rate": 76.0,
-          "nearest_mode_rmse": 0.05673000035338088
+          "success_rate": 79.875,
+          "worst_task_success_rate": 62.0,
+          "nearest_mode_rmse": 0.05797747309007764
         }
       }
     },
     "task_adaptation": {
       "results": {
         "dp": {
-          "new_task_success_rate": 24.5,
-          "new_task_nearest_mode_rmse": 0.1740460305697063,
-          "retained_success_rate": 0.0,
-          "updated_parameter_fraction": 1.0
+          "new_task_success_rate": 41.5,
+          "new_task_nearest_mode_rmse": 0.10270662082268817,
+          "retained_success_rate": 1.625,
+          "updated_parameter_fraction": 0.20499283154121864
         },
         "fdp": {
-          "new_task_success_rate": 32.0,
-          "new_task_nearest_mode_rmse": 0.14554780341584558,
-          "retained_success_rate": 9.125,
-          "updated_parameter_fraction": 0.1625315
+          "new_task_success_rate": 6.0,
+          "new_task_nearest_mode_rmse": 0.15995332551199695,
+          "retained_success_rate": 0.0,
+          "updated_parameter_fraction": 1.0
         }
       }
     }

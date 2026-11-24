@@ -103,21 +103,22 @@ class DiffusionPolicy(nn.Module):
         return self.act_norm.inverse(x)
 
 
-def sampler(obs, n_tasks=12):
-    """Tasks equally likely, then a demonstration within the task (uniform when tasks are balanced)."""
+def sampler(obs, n_tasks=12, sampling="task"):
+    """'task': tasks equally likely, then a demonstration within the task (uniform when tasks are balanced);
+    'uniform': every demonstration equally likely."""
     task = obs[:, :n_tasks].argmax(1)
     counts = torch.bincount(task, minlength=n_tasks)
     present = counts[counts > 0]
-    if bool((present == present[0]).all()):
+    if sampling == "uniform" or bool((present == present[0]).all()):
         return lambda b: torch.randint(0, obs.shape[0], (b,), device=obs.device)
     weights = (1.0 / counts.float())[task]
     return lambda b: torch.multinomial(weights, b, replacement=True)
 
 
-def fit(model, obs, act, *, steps, lr, batch_size=256, warmup=500, device="cpu"):
+def fit(model, obs, act, *, steps, lr, batch_size=256, warmup=500, device="cpu", sampling="task"):
     model.to(device).train()
     obs, act = obs.to(device), act.to(device)
-    draw = sampler(obs)
+    draw = sampler(obs, sampling=sampling)
     params = list(model.parameters())
     opt = torch.optim.AdamW(params, lr=lr, betas=(0.95, 0.999), weight_decay=1e-6)
     sched = torch.optim.lr_scheduler.LambdaLR(
@@ -167,6 +168,7 @@ def main() -> None:
     parser.add_argument("--lr", type=float, default=5e-4)
     parser.add_argument("--adapt-lr", type=float, default=3e-4)
     parser.add_argument("--init-from", default=None, help="reuse this multitask.pt instead of pretraining")
+    parser.add_argument("--sampling", default="task", choices=["task", "uniform"])
     args = parser.parse_args()
 
     torch.manual_seed(args.seed)
@@ -186,13 +188,15 @@ def main() -> None:
         model = DiffusionPolicy(down_dims=args.down_dims)
         model.obs_norm.fit(obs)
         model.act_norm.fit(act, margin=0.2)
-        model, pre_hist = fit(model, obs, act, steps=args.pretrain_steps, lr=args.lr, device=device)
+        model, pre_hist = fit(model, obs, act, steps=args.pretrain_steps, lr=args.lr, device=device,
+                              sampling=args.sampling)
     save(model, out / "multitask.pt")
 
     adapt = load_split("adapt_train", args.data_dir)
     a_obs = torch.tensor(adapt["obs"], dtype=torch.float32)
     a_act = torch.tensor(adapt["actions"], dtype=torch.float32)
-    model, ad_hist = fit(model, a_obs, a_act, steps=args.adapt_steps, lr=args.adapt_lr, device=device)
+    model, ad_hist = fit(model, a_obs, a_act, steps=args.adapt_steps, lr=args.adapt_lr, device=device,
+                         sampling=args.sampling)
     save(model, out / "adapted.pt")
     (out / "policy.json").write_text(json.dumps(
         {"predict_module": "baseline.predict", "multitask_checkpoint": "multitask.pt", "adapted_checkpoint": "adapted.pt"},

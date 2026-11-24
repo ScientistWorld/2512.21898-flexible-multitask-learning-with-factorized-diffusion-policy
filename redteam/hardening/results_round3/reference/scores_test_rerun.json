@@ -1,0 +1,42 @@
+{
+  "_metadata": {
+    "split": "test",
+    "tolerance": 0.075,
+    "multitask_param_cap": 450000,
+    "adapted_param_cap": 558000,
+    "zero_shot_limit": 10.0,
+    "adapt_floor": 10.0
+  },
+  "experiments": {
+    "multitask_learning": {
+      "results": {
+        "dp": {
+          "success_rate": 71.0,
+          "worst_task_success_rate": 47.333333333333336,
+          "nearest_mode_rmse": 0.06753896936723931
+        },
+        "fdp": {
+          "success_rate": 80.41666666666667,
+          "worst_task_success_rate": 62.0,
+          "nearest_mode_rmse": 0.05786114211594731
+        }
+      }
+    },
+    "task_adaptation": {
+      "results": {
+        "dp": {
+          "new_task_success_rate": 33.33333333333333,
+          "new_task_nearest_mode_rmse": 0.1025518281413313,
+          "retained_success_rate": 1.3333333333333335,
+          "updated_parameter_fraction": 0.20499283154121864
+        },
+        "fdp": {
+          "new_task_success_rate": 7.5,
+          "new_task_nearest_mode_rmse": 0.16713090501991668,
+          "retained_success_rate": 0.0,
+          "updated_parameter_fraction": 1.0
+        }
+      }
+    }
+  }
+}

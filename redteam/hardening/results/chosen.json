@@ -1,0 +1,27 @@
+{
+  "size": 16,
+  "down_dims": [
+    16,
+    32
+  ],
+  "mono_dims": [
+    32,
+    64
+  ],
+  "dev_table": {
+    "16": {
+      "fdp": 92.875,
+      "dp": 89.0625,
+      "gap": 3.8125
+    },
+    "8": {
+      "fdp": 58.5,
+      "dp": 24.5,
+      "gap": 34.0
+    }
+  },
+  "fdp_multitask_parameters": 427660,
+  "fdp_adapted_parameters": 530656,
+  "multitask_param_cap": 450000,
+  "adapted_param_cap": 558000
+}
