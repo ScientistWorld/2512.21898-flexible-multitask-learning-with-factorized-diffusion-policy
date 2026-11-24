@@ -168,7 +168,7 @@ def main() -> None:
     parser.add_argument("--lr", type=float, default=5e-4)
     parser.add_argument("--adapt-lr", type=float, default=3e-4)
     parser.add_argument("--init-from", default=None, help="reuse this multitask.pt instead of pretraining")
-    parser.add_argument("--sampling", default="task", choices=["task", "uniform"])
+    parser.add_argument("--sampling", default="uniform", choices=["task", "uniform"])
     args = parser.parse_args()
 
     torch.manual_seed(args.seed)

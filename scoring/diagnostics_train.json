@@ -16,19 +16,17 @@
       },
       "adapted_parameters": 114448,
       "updated_parameters": 114386,
-      "measured_retained_success_rate": 1.625,
+      "measured_retained_success_rate": 0.5,
       "measured_updated_parameter_fraction": 0.20499283154121864,
       "new_task_per_task_success": {
-        "8": 56.00000000000001,
-        "9": 26.0,
-        "10": 57.99999999999999,
-        "11": 26.0
+        "8": 64.0,
+        "9": 42.0,
+        "10": 68.0,
+        "11": 48.0
       }
     },
     "fdp": {
-      "failures": [
-        "adaptation not achieved (6.0% < 10.0%): retention and updated fraction set to their worst values"
-      ],
+      "failures": [],
       "multitask_parameters": 427660,
       "zero_shot_new_task_success_rate": 0.0,
       "multitask_per_task_success": {
@@ -43,13 +41,13 @@
       },
       "adapted_parameters": 530656,
       "updated_parameters": 107415,
-      "measured_retained_success_rate": 4.375,
+      "measured_retained_success_rate": 1.625,
       "measured_updated_parameter_fraction": 0.1925,
       "new_task_per_task_success": {
-        "8": 4.0,
-        "9": 2.0,
-        "10": 16.0,
-        "11": 2.0
+        "8": 22.0,
+        "9": 10.0,
+        "10": 12.0,
+        "11": 10.0
       }
     }
   }

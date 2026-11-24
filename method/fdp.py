@@ -74,6 +74,7 @@ class FactorizedDiffusionPolicy(nn.Module):
         step_embed_dim: int = 32,
         kernel: int = 5,
         diffusion_steps: int = 100,
+        gated: int = 0,
     ):
         super().__init__()
         self.config = {
@@ -88,21 +89,28 @@ class FactorizedDiffusionPolicy(nn.Module):
             "step_embed_dim": step_embed_dim,
             "kernel": kernel,
             "diffusion_steps": diffusion_steps,
+            "gated": int(gated),
         }
         self.horizon, self.action_dim, self.steps = horizon, action_dim, diffusion_steps
         self.obs_norm = MinMaxNormalizer(obs_dim)
         self.act_norm = MinMaxNormalizer(action_dim)
         self.encoder = nn.Sequential(nn.Linear(obs_dim, encoder_hidden), nn.Mish(), nn.Linear(encoder_hidden, feat_dim))
         self.banks = nn.ModuleList([self._make_bank(k) for k in self.config["bank_sizes"]])
-        k_total = sum(self.config["bank_sizes"])
+        k_routed = sum(self.config["bank_sizes"]) - self.config["gated"]
         self.router = (
-            nn.Sequential(nn.Linear(feat_dim, router_hidden), nn.Mish(), nn.Linear(router_hidden, k_total))
-            if k_total > 1
+            nn.Sequential(nn.Linear(feat_dim, router_hidden), nn.Mish(), nn.Linear(router_hidden, k_routed))
+            if k_routed > 1
             else None
         )
+        # one new router (gate) per component added during adaptation with a frozen original router
+        self.gates = nn.ModuleList([self._make_gate() for _ in range(self.config["gated"])])
         betas = cosine_betas(diffusion_steps)
         self.register_buffer("betas", betas, persistent=False)
         self.register_buffer("alphas_cumprod", torch.cumprod(1.0 - betas, 0), persistent=False)
+
+    def _make_gate(self) -> nn.Sequential:
+        c = self.config
+        return nn.Sequential(nn.Linear(c["feat_dim"], c["router_hidden"]), nn.Mish(), nn.Linear(c["router_hidden"], 1))
 
     def _make_bank(self, k: int) -> GroupedCondUnet1D:
         c = self.config
@@ -114,9 +122,15 @@ class FactorizedDiffusionPolicy(nn.Module):
 
     # ------------------------------------------------------------- composition
     def router_weights(self, feat: torch.Tensor, top_k: int | None = None) -> torch.Tensor:
+        """Continuous weights of every component (non-negative, summing to one).  Components added with a
+        new router take weight g(o) and scale the earlier weights by 1 - g(o)."""
         if self.router is None:
-            return torch.ones(feat.shape[0], 1, device=feat.device)
-        w = torch.softmax(self.router(feat), dim=-1)
+            w = torch.ones(feat.shape[0], 1, device=feat.device)
+        else:
+            w = torch.softmax(self.router(feat), dim=-1)
+        for gate in self.gates:
+            g = torch.sigmoid(gate(feat))
+            w = torch.cat([(1.0 - g) * w, g], dim=-1)
         if top_k is not None and top_k < w.shape[-1]:
             vals, idx = torch.topk(w, top_k, dim=-1)
             w = torch.zeros_like(w).scatter_(-1, idx, vals)
@@ -167,12 +181,13 @@ class FactorizedDiffusionPolicy(nn.Module):
         return self.act_norm.inverse(x)
 
     # --------------------------------------------------------------- adaptation
-    def add_component(self, source: int, logit_offset: float = 0.0) -> None:
-        """Append a new diffusion component upcycled from component ``source``.
+    def add_component(self, source: int, logit_offset: float = 0.0, new_router: str = "gate") -> None:
+        """Append a new diffusion component upcycled (weights copied) from component ``source``.
 
-        The router gets one more output; its row is copied from ``source`` and its bias is shifted by
-        ``logit_offset`` (a negative offset starts the new component with a small weight everywhere, so the
-        routing of the existing tasks is initially unchanged)."""
+        new_router='gate': the existing router is kept as is and a new router g(o) gives the new component
+        weight g and scales the existing weights by 1 - g; g starts at sigmoid(logit_offset) everywhere.
+        new_router='shared': the existing router gets one more output, its row copied from ``source`` and its
+        bias shifted by ``logit_offset``."""
         offset = 0
         for bank in self.banks:
             if source < offset + bank.groups:
@@ -182,7 +197,16 @@ class FactorizedDiffusionPolicy(nn.Module):
         new_bank = self._make_bank(1).to(next(self.parameters()).device)
         extract_component(src_bank, local, new_bank)
         k_old = self.num_components
-        if self.router is None:
+        if new_router == "gate":
+            gate = self._make_gate().to(new_bank.final_conv.weight.device)
+            nn.init.zeros_(gate[-1].weight)
+            with torch.no_grad():
+                gate[-1].bias.fill_(logit_offset)
+            self.gates.append(gate)
+            self.config["gated"] += 1
+        elif self.config["gated"]:
+            raise ValueError("a shared-router component cannot follow a gated one")
+        elif self.router is None:
             c = self.config
             self.router = nn.Sequential(
                 nn.Linear(c["feat_dim"], c["router_hidden"]), nn.Mish(), nn.Linear(c["router_hidden"], k_old + 1)

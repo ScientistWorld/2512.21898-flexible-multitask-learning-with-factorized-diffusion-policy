@@ -5,4 +5,4 @@ action: submit
 gpus: 1
 test: false
 milestone: secondary_claims
-notes: "Hardening round 4: adaptation-recipe selection on the dev split (router logit offset of the added component x batch sampling), re-adapt reference seeds with the chosen recipe, reference alone through evaluate.sh/evaluate_test.sh, then seeds, variants and shortcuts through the hidden test."
+notes: "Hardening round 5: paper III-C adaptation with the trained router frozen and a new router (gate) for the added component; dev-split recipe selection (gate init x sampling); reference alone through evaluate.sh/evaluate_test.sh; then seeds, variants and shortcuts through the hidden test."

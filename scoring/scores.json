@@ -21,16 +21,16 @@
     "task_adaptation": {
       "results": {
         "dp": {
-          "new_task_success_rate": 41.5,
-          "new_task_nearest_mode_rmse": 0.10270662082268817,
-          "retained_success_rate": 1.625,
+          "new_task_success_rate": 55.50000000000001,
+          "new_task_nearest_mode_rmse": 0.08169953257737493,
+          "retained_success_rate": 0.5,
           "updated_parameter_fraction": 0.20499283154121864
         },
         "fdp": {
-          "new_task_success_rate": 6.0,
-          "new_task_nearest_mode_rmse": 0.15995332551199695,
-          "retained_success_rate": 0.0,
-          "updated_parameter_fraction": 1.0
+          "new_task_success_rate": 13.5,
+          "new_task_nearest_mode_rmse": 0.1346356758560206,
+          "retained_success_rate": 1.625,
+          "updated_parameter_fraction": 0.1925
         }
       }
     }

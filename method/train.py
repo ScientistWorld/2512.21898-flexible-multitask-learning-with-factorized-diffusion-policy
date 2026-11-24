@@ -7,9 +7,13 @@ pretraining), ``adapted.pt`` (policy after adaptation), ``policy.json``
 Adaptation modes (paper Section III-C and Table II strategies):
   new_module          + New Module (Section III-C, reference): add a diffusion component
                       upcycled from the most-used existing one; only the new component and
-                      the router are trained; every previously trained component and the
-                      observation encoder stay frozen.
-  new_module_encoder  new component + router + observation encoder (Table II, cumulative).
+                      its new router are trained ("only eps_new and the new router are
+                      updated"); the trained router, every previously trained component and
+                      the observation encoder stay frozen.  With --new-router gate (default)
+                      the new router g(o) gives the new component weight g and scales the
+                      existing weights by 1 - g; --new-router shared instead extends and
+                      retrains the existing router.
+  new_module_encoder  new component + its router + observation encoder (Table II, cumulative).
   router              router only.
   router_encoder      router + observation encoder.
   full                every parameter.
@@ -44,15 +48,18 @@ def load_policy(path: Path, device: str = "cpu") -> FactorizedDiffusionPolicy:
     return model.to(device)
 
 
-def set_trainable(model: FactorizedDiffusionPolicy, mode: str, n_old_banks: int) -> None:
+def set_trainable(model: FactorizedDiffusionPolicy, mode: str, n_old_banks: int, n_old_gates: int = 0) -> None:
     for p in model.parameters():
         p.requires_grad_(mode == "full")
     if mode == "full":
         return
     router_params = list(model.router.parameters()) if model.router is not None else []
+    new_gates = list(model.gates[n_old_gates:].parameters())
+    # the router of the new component: its own gate if one was added, else the (extended) shared router
+    new_router = new_gates if new_gates else router_params
     groups = {
-        "new_module": [*router_params, *model.banks[n_old_banks:].parameters()],
-        "new_module_encoder": [*router_params, *model.encoder.parameters(), *model.banks[n_old_banks:].parameters()],
+        "new_module": [*new_router, *model.banks[n_old_banks:].parameters()],
+        "new_module_encoder": [*new_router, *model.encoder.parameters(), *model.banks[n_old_banks:].parameters()],
         "router": router_params,
         "router_encoder": [*router_params, *model.encoder.parameters()],
     }
@@ -74,9 +81,12 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--adapt-mode", default="new_module",
                         choices=["new_module", "new_module_encoder", "router", "router_encoder", "full"])
-    parser.add_argument("--new-logit-offset", type=float, default=0.0,
-                        help="router logit of the added component relative to its source (new_module modes)")
-    parser.add_argument("--sampling", default="task", choices=["task", "uniform"],
+    parser.add_argument("--new-router", default="gate", choices=["gate", "shared"],
+                        help="gate: keep the trained router frozen and give the added component its own router; "
+                             "shared: extend the trained router with one more output and retrain it")
+    parser.add_argument("--new-logit-offset", type=float, default=-4.0,
+                        help="initial logit of the added component (gate) or its offset from the source (shared)")
+    parser.add_argument("--sampling", default="uniform", choices=["task", "uniform"],
                         help="batch sampling: tasks equally likely (default) or demonstrations equally likely")
     parser.add_argument("--init-from", default=None, help="reuse this multitask.pt instead of pretraining")
     parser.add_argument("--pretrain-extra", nargs="*", default=[], help="extra splits added to pretraining")
@@ -121,15 +131,15 @@ def main() -> None:
         o, a = _tensors(load_split(name, args.data_dir))
         a_obs, a_act = torch.cat([a_obs, o]), torch.cat([a_act, a])
     model = model.to(device)
-    n_old_banks = len(model.banks)
+    n_old_banks, n_old_gates = len(model.banks), len(model.gates)
     if args.adapt_mode in ("new_module", "new_module_encoder"):
         with torch.no_grad():
             feat = model.encoder(model.obs_norm(new_task_obs.to(device)))
             usage = model.router_weights(feat).mean(0)
         source = int(usage.argmax())
         history["upcycled_from"] = source
-        model.add_component(source, args.new_logit_offset)
-    set_trainable(model, args.adapt_mode, n_old_banks)
+        model.add_component(source, args.new_logit_offset, args.new_router)
+    set_trainable(model, args.adapt_mode, n_old_banks, n_old_gates)
     history["trainable_parameters"] = sum(p.numel() for p in model.parameters() if p.requires_grad)
     history["total_parameters"] = sum(p.numel() for p in model.parameters())
     model, history["adapt"] = train_policy(

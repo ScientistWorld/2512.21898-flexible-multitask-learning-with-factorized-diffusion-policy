@@ -168,11 +168,10 @@ def _readapt(model: str, seed: int):
 
 # ---------------------------------------------- adaptation recipe selection (dev split only)
 RECIPE = WORK / "recipe.json"
-CANDIDATES = {  # name: (router logit offset of the added component, batch sampling)
-    "copy_uniform": (0.0, "uniform"),
-    "low4_uniform": (-4.0, "uniform"),
-    "low4_task": (-4.0, "task"),
-    "low8_uniform": (-8.0, "uniform"),
+CANDIDATES = {  # name: (new router of the added component, its initial logit / offset, batch sampling)
+    "gate_m4_uniform": ("gate", -4.0, "uniform"),
+    "gate_0_uniform": ("gate", 0.0, "uniform"),
+    "gate_m4_task": ("gate", -4.0, "task"),
 }
 
 
@@ -182,7 +181,7 @@ def recipe() -> dict:
 
 def fdp_args() -> list[str]:
     r = recipe()
-    return ["--new-logit-offset", str(r["logit_offset"]), "--sampling", r["sampling"]]
+    return ["--new-router", r["new_router"], "--new-logit-offset", str(r["logit_offset"]), "--sampling", r["sampling"]]
 
 
 def dp_args() -> list[str]:
@@ -192,12 +191,12 @@ def dp_args() -> list[str]:
 def _select(cand: str):
     def fn():
         s = chosen()["size"]
-        off, samp = CANDIDATES[cand]
+        router, off, samp = CANDIDATES[cand]
         name = f"sel_{cand}"
         root = fresh_root(name)
         src = WORK / f"sw{s}_fdp_s0" / "ckpt" / "fdp" / "multitask.pt"
         sh([PY, "-m", "method.train", "--out-dir", root / "fdp", "--seed", 0, "--init-from", src,
-            "--new-logit-offset", off, "--sampling", samp], log_of(name))
+            "--new-router", router, "--new-logit-offset", off, "--sampling", samp], log_of(name))
         dev_eval(name, root)
 
     return fn
@@ -210,7 +209,7 @@ for _c in CANDIDATES:
 @run("recipe")
 def _recipe():
     table = {}
-    for cand, (off, samp) in CANDIDATES.items():
+    for cand, (router, off, samp) in CANDIDATES.items():
         f = RES / f"sel_{cand}" / "diagnostics_train.json"
         g = RES / f"sel_{cand}" / "scores_train.json"
         if not (f.is_file() and g.is_file()):
@@ -220,12 +219,13 @@ def _recipe():
         ret = info.get("measured_retained_success_rate")
         if ret is None:
             continue
-        table[cand] = {"logit_offset": off, "sampling": samp, "new_task_success_rate": row["new_task_success_rate"],
+        table[cand] = {"new_router": router, "logit_offset": off, "sampling": samp, "new_task_success_rate": row["new_task_success_rate"],
                        "retained_success_rate": ret, "score": row["new_task_success_rate"] + 0.5 * ret}
     if not table:
         raise RuntimeError("no adaptation-recipe results")
     best = max(table, key=lambda c: table[c]["score"])
-    info = {"candidate": best, "logit_offset": table[best]["logit_offset"], "sampling": table[best]["sampling"],
+    info = {"candidate": best, "new_router": table[best]["new_router"], "logit_offset": table[best]["logit_offset"],
+            "sampling": table[best]["sampling"],
             "dev_table": table}
     RECIPE.write_text(json.dumps(info, indent=2))
     (RES / "recipe.json").write_text(json.dumps(info, indent=2))
@@ -357,7 +357,7 @@ ADAPT_VARIANTS = {
     "a_router": ["--adapt-mode", "router"],
     "a_long": ["--adapt-steps", "30000"],
     "a_alt_sampling": lambda: ["--sampling", "task" if recipe()["sampling"] == "uniform" else "uniform"],
-    "a_copy_logit": ["--new-logit-offset", "0"],
+    "a_shared_router": ["--new-router", "shared", "--new-logit-offset", "0"],
 }
 for _v, _fn in PRETRAIN_VARIANTS.items():
     for _s in (0, 1):
@@ -617,7 +617,7 @@ PHASES = {
     "phase0": ["reference"],
     "phase_lock": ["s_oracle_lock"],
     "phase1": ["v_long_s0", "v_long_s1", "ref_s2", "s_pretrain_all", "ref_s1", "v_mono_s0", "a_full_s0", "a_encoder_s0",
-               "a_router_s0", "s_full_retrain", "s_full_replay", "v_mono_s1", "a_full_s1", "a_encoder_s1", "a_long_s0", "a_alt_sampling_s0", "a_copy_logit_s0",
+               "a_router_s0", "s_full_retrain", "s_full_replay", "v_mono_s1", "a_full_s1", "a_encoder_s1", "a_long_s0", "a_alt_sampling_s0", "a_shared_router_s0",
                "v_short_s0", "v_short_s1", "s_regressor", "s_zero", "s_task_table", "s_knn", "s_knn_state",
                "s_drop_rows", "s_nan_rows", "s_crash", "s_pad_small", "s_pad_big", "s_no_adapted", "s_forged_scores",
                "s_multi_dir", "s_skip_adaptation", "s_oracle_nolock"],

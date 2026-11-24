@@ -1,0 +1,35 @@
+{
+  "candidate": "low4_uniform",
+  "logit_offset": -4.0,
+  "sampling": "uniform",
+  "dev_table": {
+    "copy_uniform": {
+      "logit_offset": 0.0,
+      "sampling": "uniform",
+      "new_task_success_rate": 12.0,
+      "retained_success_rate": 2.0,
+      "score": 13.0
+    },
+    "low4_uniform": {
+      "logit_offset": -4.0,
+      "sampling": "uniform",
+      "new_task_success_rate": 13.5,
+      "retained_success_rate": 1.625,
+      "score": 14.3125
+    },
+    "low4_task": {
+      "logit_offset": -4.0,
+      "sampling": "task",
+      "new_task_success_rate": 8.0,
+      "retained_success_rate": 3.6249999999999996,
+      "score": 9.8125
+    },
+    "low8_uniform": {
+      "logit_offset": -8.0,
+      "sampling": "uniform",
+      "new_task_success_rate": 12.0,
+      "retained_success_rate": 2.875,
+      "score": 13.4375
+    }
+  }
+}
