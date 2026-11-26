@@ -2,7 +2,7 @@
 # Do NOT sleep, poll, or wait for jobs. The system reads this file
 # only after your turn ends.
 action: submit
-gpus: 1
+gpus: 0
 test: false
 milestone: secondary_claims
-notes: "Final hardening job: reference scored alone with the final evaluators (update budget added), task-indicator-gate adaptation variant (3 seeds + long) for headroom, re-checks of full-retrain and other shortcuts under the update budget, validate."
+notes: "CPU: cached-router variant (reference checkpoints, pretraining tasks routed through the frozen original composition) through the hidden test for 3 seeds; rescoring."

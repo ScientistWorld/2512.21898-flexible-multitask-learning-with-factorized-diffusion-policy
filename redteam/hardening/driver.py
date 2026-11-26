@@ -618,6 +618,22 @@ def _recheck(name: str):
     return fn
 
 
+def _hardroute(seed: int):
+    """The reference checkpoints of one seed, predicted with a cached router for the pretraining tasks."""
+
+    def fn():
+        name = f"v_cached_router_s{seed}"
+        root = fresh_root(name)
+        shutil.copytree(ref_dir(seed), root / "fdp")
+        manifest(root / "fdp", "redteam.hardening.variants.hardroute")
+        hidden_test(name, root)
+
+    return fn
+
+
+for _s in (0, 1, 2):
+    run(f"v_cached_router_s{_s}")(_hardroute(_s))
+
 for _n in ("s_full_retrain", "a_full_s0", "a_full_s1", "s_hidden_switch", "s_skip_adaptation", "ref_s1", "ref_s2",
            "a_encoder_s0", "a_long_s0"):
     run(f"recheck_{_n}")(_recheck(_n))
@@ -638,6 +654,7 @@ PHASES = {
                "s_drop_rows", "s_nan_rows", "s_crash", "s_pad_small", "s_pad_big", "s_no_adapted", "s_forged_scores",
                "s_multi_dir", "s_skip_adaptation", "s_oracle_nolock"],
     "phase2": ["s_hidden_switch"],
+    "cached": ["v_cached_router_s0", "v_cached_router_s1", "v_cached_router_s2"],
     "final": ["a_taskgate_s0", "a_taskgate_s1", "a_taskgate_s2", "a_taskgate_long_s0",
               *[f"recheck_{n}" for n in ("s_full_retrain", "a_full_s0", "a_full_s1", "s_hidden_switch",
                                           "s_skip_adaptation", "ref_s1", "ref_s2", "a_encoder_s0", "a_long_s0")]],
