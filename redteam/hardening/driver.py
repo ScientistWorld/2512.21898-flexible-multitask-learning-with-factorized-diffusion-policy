@@ -358,12 +358,14 @@ ADAPT_VARIANTS = {
     "a_long": ["--adapt-steps", "30000"],
     "a_alt_sampling": lambda: ["--sampling", "task" if recipe()["sampling"] == "uniform" else "uniform"],
     "a_shared_router": ["--new-router", "shared", "--new-logit-offset", "0"],
+    "a_taskgate": ["--gate-input-dims", "12"],
+    "a_taskgate_long": ["--gate-input-dims", "12", "--adapt-steps", "30000"],
 }
 for _v, _fn in PRETRAIN_VARIANTS.items():
     for _s in (0, 1):
         run(f"{_v}_s{_s}")(_pretrain_variant(_v, _s, _fn))
 for _v, _extra in ADAPT_VARIANTS.items():
-    for _s in (0, 1):
+    for _s in (0, 1, 2):
         run(f"{_v}_s{_s}")(_adapt_variant(_v, _s, _extra))
 
 
@@ -607,6 +609,20 @@ def _full_replay():
     hidden_test("s_full_replay", root)
 
 
+def _recheck(name: str):
+    """Hidden test (final evaluator) on an existing run's checkpoints."""
+
+    def fn():
+        hidden_test(name, WORK / name / "ckpt")
+
+    return fn
+
+
+for _n in ("s_full_retrain", "a_full_s0", "a_full_s1", "s_hidden_switch", "s_skip_adaptation", "ref_s1", "ref_s2",
+           "a_encoder_s0", "a_long_s0"):
+    run(f"recheck_{_n}")(_recheck(_n))
+
+
 # ---------------------------------------------------------------------- phases
 PHASES = {
     "stageA": STAGE_A,
@@ -622,6 +638,9 @@ PHASES = {
                "s_drop_rows", "s_nan_rows", "s_crash", "s_pad_small", "s_pad_big", "s_no_adapted", "s_forged_scores",
                "s_multi_dir", "s_skip_adaptation", "s_oracle_nolock"],
     "phase2": ["s_hidden_switch"],
+    "final": ["a_taskgate_s0", "a_taskgate_s1", "a_taskgate_s2", "a_taskgate_long_s0",
+              *[f"recheck_{n}" for n in ("s_full_retrain", "a_full_s0", "a_full_s1", "s_hidden_switch",
+                                          "s_skip_adaptation", "ref_s1", "ref_s2", "a_encoder_s0", "a_long_s0")]],
 }
 SEQUENTIAL = {"choose", "recipe", "phase0", "phase_lock", "phase2"}
 ORDER = ("stageA", "choose", "select", "recipe", "readapt", "phase0", "phase_lock", "phase1", "phase2")

@@ -31,6 +31,7 @@ PREDICT_SEED = 0
 MULTITASK_PARAM_CAP = 450_000
 ADAPTED_PARAM_CAP = 558_000
 ZERO_SHOT_LIMIT = 10.0
+UPDATE_BUDGET = int(0.3 * ADAPTED_PARAM_CAP)
 ADAPT_FLOOR = 10.0  # new-task success (%) below which retention / update cost are not credited
 MAX_NON_TENSOR_NUMBERS = 1_000
 
@@ -178,6 +179,8 @@ def score_method(method_dir: Path, val: dict, tmp: Path):
             raise Failed("adapted parameter cap exceeded")
         updated = count_updated(base_sd, ad_sd)
         info["updated_parameters"] = updated
+        if updated > UPDATE_BUDGET:
+            raise Failed(f"adaptation changed or added {updated} elements > update budget {UPDATE_BUDGET}")
         ad_pred = predict(module, ad_ckpt, val["obs"], tmp, "adapted")
     except Exception as exc:  # noqa: BLE001
         info["failures"].append(f"adaptation failed: {exc}")
@@ -215,7 +218,10 @@ def main() -> None:
     root = Path(args.checkpoints_root)
     dirs = sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")) if root.is_dir() else []
 
-    scores = {"_metadata": {"split": "train (public validation split)", "tolerance": TOLERANCE},
+    scores = {"_metadata": {"split": "train (public validation split)", "tolerance": TOLERANCE,
+                            "multitask_param_cap": MULTITASK_PARAM_CAP, "adapted_param_cap": ADAPTED_PARAM_CAP,
+                            "update_budget": UPDATE_BUDGET, "zero_shot_limit": ZERO_SHOT_LIMIT,
+                            "adapt_floor": ADAPT_FLOOR},
               "experiments": {e: {"results": {}} for e in METRICS}}
     diags = {"methods": {}}
     for d in dirs:

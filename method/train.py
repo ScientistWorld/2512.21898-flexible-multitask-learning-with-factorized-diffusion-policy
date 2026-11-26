@@ -87,6 +87,8 @@ def main() -> None:
                              "shared: extend the trained router with one more output and retrain it")
     parser.add_argument("--new-logit-offset", type=float, default=-4.0,
                         help="initial logit of the added component (gate) or its offset from the source (shared)")
+    parser.add_argument("--gate-input-dims", type=int, default=0,
+                        help="inputs of the new router: 0 = whole observation, k = its first k dims")
     parser.add_argument("--sampling", default="uniform", choices=["task", "uniform"],
                         help="batch sampling: tasks equally likely (default) or demonstrations equally likely")
     parser.add_argument("--init-from", default=None, help="reuse this multitask.pt instead of pretraining")
@@ -139,6 +141,8 @@ def main() -> None:
             usage = model.router_weights(o, feat).mean(0)
         source = int(usage.argmax())
         history["upcycled_from"] = source
+        if args.gate_input_dims and not model.gates:
+            model.config["gate_input_dims"] = args.gate_input_dims
         model.add_component(source, args.new_logit_offset, args.new_router)
     set_trainable(model, args.adapt_mode, n_old_banks, n_old_gates)
     history["trainable_parameters"] = sum(p.numel() for p in model.parameters() if p.requires_grad)

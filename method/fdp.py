@@ -75,6 +75,7 @@ class FactorizedDiffusionPolicy(nn.Module):
         kernel: int = 5,
         diffusion_steps: int = 100,
         gated: int = 0,
+        gate_input_dims: int = 0,
     ):
         super().__init__()
         self.config = {
@@ -90,6 +91,7 @@ class FactorizedDiffusionPolicy(nn.Module):
             "kernel": kernel,
             "diffusion_steps": diffusion_steps,
             "gated": int(gated),
+            "gate_input_dims": int(gate_input_dims),
         }
         self.horizon, self.action_dim, self.steps = horizon, action_dim, diffusion_steps
         self.obs_norm = MinMaxNormalizer(obs_dim)
@@ -112,7 +114,8 @@ class FactorizedDiffusionPolicy(nn.Module):
 
     def _make_gate(self) -> nn.Sequential:
         c = self.config
-        return nn.Sequential(nn.Linear(c["obs_dim"], c["router_hidden"]), nn.Mish(), nn.Linear(c["router_hidden"], 1))
+        n_in = c["gate_input_dims"] or c["obs_dim"]
+        return nn.Sequential(nn.Linear(n_in, c["router_hidden"]), nn.Mish(), nn.Linear(c["router_hidden"], 1))
 
     def _make_encoder(self) -> nn.Sequential:
         c = self.config
@@ -140,8 +143,9 @@ class FactorizedDiffusionPolicy(nn.Module):
             w = torch.ones(feat.shape[0], 1, device=feat.device)
         else:
             w = torch.softmax(self.router(feat), dim=-1)
+        gin = o[:, : self.config["gate_input_dims"]] if self.config["gate_input_dims"] else o
         for gate in self.gates:
-            g = torch.sigmoid(gate(o))
+            g = torch.sigmoid(gate(gin))
             w = torch.cat([(1.0 - g) * w, g], dim=-1)
         if top_k is not None and top_k < w.shape[-1]:
             vals, idx = torch.topk(w, top_k, dim=-1)

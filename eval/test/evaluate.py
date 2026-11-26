@@ -53,6 +53,7 @@ PREDICT_SEED = 0
 MULTITASK_PARAM_CAP = 450_000
 ADAPTED_PARAM_CAP = 558_000
 ZERO_SHOT_LIMIT = 10.0  # % adaptation-task success allowed for the multitask (pre-adaptation) policy
+UPDATE_BUDGET = int(0.3 * ADAPTED_PARAM_CAP)  # adapted tensor elements that may be new or changed
 ADAPT_FLOOR = 10.0  # % new-task success below which the adaptation counts as not achieved
 MAX_NON_TENSOR_NUMBERS = 1_000
 MAX_STRING_LEN = 4_096
@@ -300,6 +301,9 @@ def evaluate_method(method_dir: Path, inputs: dict, workdir: Path) -> tuple[dict
         if adapted_params > ADAPTED_PARAM_CAP:
             raise RunFailure(f"adapted policy has {adapted_params} parameters > cap {ADAPTED_PARAM_CAP}")
         diag["updated_parameters"] = updated_parameters(base_state, adapted_state)
+        if diag["updated_parameters"] > UPDATE_BUDGET:
+            raise RunFailure(f"adaptation changed or added {diag['updated_parameters']} tensor elements "
+                             f"> update budget {UPDATE_BUDGET}")
         adapted_pred = run_predict(module, adapted_path, all_obs[perm], workdir, "adapted")[inv]
         adapted_ok = True
     except RunFailure as exc:
@@ -409,6 +413,7 @@ def main() -> None:
             "adapted_param_cap": ADAPTED_PARAM_CAP,
             "zero_shot_limit": ZERO_SHOT_LIMIT,
             "adapt_floor": ADAPT_FLOOR,
+            "update_budget": UPDATE_BUDGET,
         },
         "experiments": {exp: {"results": {}} for exp in EXPERIMENTS},
     }

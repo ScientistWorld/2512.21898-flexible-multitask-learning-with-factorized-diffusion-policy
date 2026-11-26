@@ -53,7 +53,9 @@ def score(dump: dict, tau: float, floor: float) -> tuple[dict, list[str]]:
     sr, worst = rates(dump["d_old"], dump["old_task"], tau)
     rows["multitask_learning"] = {"success_rate": sr, "worst_task_success_rate": worst,
                                   "nearest_mode_rmse": statistics.mean(min(x, CAP) for x in dump["d_old"])}
-    if "d_new" in dump:
+    if "d_new" in dump and dump["updated_parameters"] > int(0.3 * BUDGET):
+        notes.append(f"over update budget ({dump['updated_parameters']})")
+    elif "d_new" in dump:
         nsr, _ = rates(dump["d_new"], dump["new_task"], tau)
         ret, _ = rates(dump["d_ret"], dump["old_task"], tau)
         frac = dump["updated_parameters"] / BUDGET

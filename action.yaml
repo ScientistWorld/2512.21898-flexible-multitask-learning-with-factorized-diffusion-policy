@@ -5,4 +5,4 @@ action: submit
 gpus: 1
 test: false
 milestone: secondary_claims
-notes: "Hardening round 6: added component = upcycled U-Net + its own observation encoder (copy) + new router on the observation, all trained parts frozen; dev-split recipe selection; reference alone through evaluate.sh/evaluate_test.sh; then seeds, variants and shortcuts through the hidden test."
+notes: "Final hardening job: reference scored alone with the final evaluators (update budget added), task-indicator-gate adaptation variant (3 seeds + long) for headroom, re-checks of full-retrain and other shortcuts under the update budget, validate."
