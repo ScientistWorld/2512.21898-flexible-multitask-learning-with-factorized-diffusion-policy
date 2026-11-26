@@ -10,9 +10,10 @@ Adaptation modes (paper Section III-C and Table II strategies):
                       its new router are trained ("only eps_new and the new router are
                       updated"); the trained router, every previously trained component and
                       the observation encoder stay frozen.  With --new-router gate (default)
-                      the new router g(o) gives the new component weight g and scales the
-                      existing weights by 1 - g; --new-router shared instead extends and
-                      retrains the existing router.
+                      the new component brings its own observation encoder (copied from the
+                      trained one) and a new router g(o) on the observation, which gives it
+                      weight g and scales the existing weights by 1 - g; --new-router shared
+                      instead extends and retrains the existing router.
   new_module_encoder  new component + its router + observation encoder (Table II, cumulative).
   router              router only.
   router_encoder      router + observation encoder.
@@ -54,7 +55,7 @@ def set_trainable(model: FactorizedDiffusionPolicy, mode: str, n_old_banks: int,
     if mode == "full":
         return
     router_params = list(model.router.parameters()) if model.router is not None else []
-    new_gates = list(model.gates[n_old_gates:].parameters())
+    new_gates = [*model.gates[n_old_gates:].parameters(), *model.gate_encoders[n_old_gates:].parameters()]
     # the router of the new component: its own gate if one was added, else the (extended) shared router
     new_router = new_gates if new_gates else router_params
     groups = {
@@ -134,8 +135,8 @@ def main() -> None:
     n_old_banks, n_old_gates = len(model.banks), len(model.gates)
     if args.adapt_mode in ("new_module", "new_module_encoder"):
         with torch.no_grad():
-            feat = model.encoder(model.obs_norm(new_task_obs.to(device)))
-            usage = model.router_weights(feat).mean(0)
+            o, feat, _ = model.encode(new_task_obs.to(device))
+            usage = model.router_weights(o, feat).mean(0)
         source = int(usage.argmax())
         history["upcycled_from"] = source
         model.add_component(source, args.new_logit_offset, args.new_router)

@@ -1,0 +1,32 @@
+{
+  "candidate": "gate_0_uniform",
+  "new_router": "gate",
+  "logit_offset": 0.0,
+  "sampling": "uniform",
+  "dev_table": {
+    "gate_m4_uniform": {
+      "new_router": "gate",
+      "logit_offset": -4.0,
+      "sampling": "uniform",
+      "new_task_success_rate": 14.499999999999998,
+      "retained_success_rate": 5.625,
+      "score": 17.3125
+    },
+    "gate_0_uniform": {
+      "new_router": "gate",
+      "logit_offset": 0.0,
+      "sampling": "uniform",
+      "new_task_success_rate": 23.5,
+      "retained_success_rate": 0.375,
+      "score": 23.6875
+    },
+    "gate_m4_task": {
+      "new_router": "gate",
+      "logit_offset": -4.0,
+      "sampling": "task",
+      "new_task_success_rate": 2.5,
+      "retained_success_rate": 10.625,
+      "score": 7.8125
+    }
+  }
+}

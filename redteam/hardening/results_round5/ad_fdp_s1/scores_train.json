@@ -1,0 +1,27 @@
+{
+  "_metadata": {
+    "split": "train (public validation split)",
+    "tolerance": 0.075
+  },
+  "experiments": {
+    "multitask_learning": {
+      "results": {
+        "fdp": {
+          "success_rate": 80.25,
+          "worst_task_success_rate": 66.0,
+          "nearest_mode_rmse": 0.056822047134440334
+        }
+      }
+    },
+    "task_adaptation": {
+      "results": {
+        "fdp": {
+          "new_task_success_rate": 17.5,
+          "new_task_nearest_mode_rmse": 0.12005538689459001,
+          "retained_success_rate": 1.125,
+          "updated_parameter_fraction": 0.19203405017921146
+        }
+      }
+    }
+  }
+}

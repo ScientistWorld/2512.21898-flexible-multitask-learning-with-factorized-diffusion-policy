@@ -11,30 +11,30 @@
     "multitask_learning": {
       "results": {
         "dp": {
-          "success_rate": 71.0,
+          "success_rate": 71.08333333333333,
           "worst_task_success_rate": 47.333333333333336,
-          "nearest_mode_rmse": 0.06753896936723931
+          "nearest_mode_rmse": 0.06755157744346045
         },
         "fdp": {
           "success_rate": 80.41666666666667,
           "worst_task_success_rate": 62.0,
-          "nearest_mode_rmse": 0.05786114211594731
+          "nearest_mode_rmse": 0.05787546086120014
         }
       }
     },
     "task_adaptation": {
       "results": {
         "dp": {
-          "new_task_success_rate": 51.0,
-          "new_task_nearest_mode_rmse": 0.08845534654490146,
+          "new_task_success_rate": 51.16666666666667,
+          "new_task_nearest_mode_rmse": 0.08825516355266534,
           "retained_success_rate": 0.25,
           "updated_parameter_fraction": 0.20499283154121864
         },
         "fdp": {
-          "new_task_success_rate": 12.333333333333334,
-          "new_task_nearest_mode_rmse": 0.1404135319010772,
-          "retained_success_rate": 1.25,
-          "updated_parameter_fraction": 0.1925
+          "new_task_success_rate": 17.666666666666668,
+          "new_task_nearest_mode_rmse": 0.134287483080242,
+          "retained_success_rate": 0.8333333333333334,
+          "updated_parameter_fraction": 0.19203405017921146
         }
       }
     }

@@ -102,15 +102,22 @@ class FactorizedDiffusionPolicy(nn.Module):
             if k_routed > 1
             else None
         )
-        # one new router (gate) per component added during adaptation with a frozen original router
+        # Components added during adaptation with the trained parts frozen ("gated"): each brings its own
+        # observation encoder (copied from the trained one) and its own router g(o) on the observation.
         self.gates = nn.ModuleList([self._make_gate() for _ in range(self.config["gated"])])
+        self.gate_encoders = nn.ModuleList([self._make_encoder() for _ in range(self.config["gated"])])
         betas = cosine_betas(diffusion_steps)
         self.register_buffer("betas", betas, persistent=False)
         self.register_buffer("alphas_cumprod", torch.cumprod(1.0 - betas, 0), persistent=False)
 
     def _make_gate(self) -> nn.Sequential:
         c = self.config
-        return nn.Sequential(nn.Linear(c["feat_dim"], c["router_hidden"]), nn.Mish(), nn.Linear(c["router_hidden"], 1))
+        return nn.Sequential(nn.Linear(c["obs_dim"], c["router_hidden"]), nn.Mish(), nn.Linear(c["router_hidden"], 1))
+
+    def _make_encoder(self) -> nn.Sequential:
+        c = self.config
+        return nn.Sequential(nn.Linear(c["obs_dim"], c["encoder_hidden"]), nn.Mish(),
+                             nn.Linear(c["encoder_hidden"], c["feat_dim"]))
 
     def _make_bank(self, k: int) -> GroupedCondUnet1D:
         c = self.config
@@ -121,7 +128,12 @@ class FactorizedDiffusionPolicy(nn.Module):
         return sum(self.config["bank_sizes"])
 
     # ------------------------------------------------------------- composition
-    def router_weights(self, feat: torch.Tensor, top_k: int | None = None) -> torch.Tensor:
+    def encode(self, obs: torch.Tensor):
+        """(normalised observation, shared features, features of each gated component)."""
+        o = self.obs_norm(obs)
+        return o, self.encoder(o), [enc(o) for enc in self.gate_encoders]
+
+    def router_weights(self, o: torch.Tensor, feat: torch.Tensor, top_k: int | None = None) -> torch.Tensor:
         """Continuous weights of every component (non-negative, summing to one).  Components added with a
         new router take weight g(o) and scale the earlier weights by 1 - g(o)."""
         if self.router is None:
@@ -129,7 +141,7 @@ class FactorizedDiffusionPolicy(nn.Module):
         else:
             w = torch.softmax(self.router(feat), dim=-1)
         for gate in self.gates:
-            g = torch.sigmoid(gate(feat))
+            g = torch.sigmoid(gate(o))
             w = torch.cat([(1.0 - g) * w, g], dim=-1)
         if top_k is not None and top_k < w.shape[-1]:
             vals, idx = torch.topk(w, top_k, dim=-1)
@@ -137,36 +149,39 @@ class FactorizedDiffusionPolicy(nn.Module):
             w = w / w.sum(-1, keepdim=True)
         return w
 
-    def component_eps(self, x: torch.Tensor, t: torch.Tensor, feat: torch.Tensor) -> torch.Tensor:
-        return torch.cat([bank(x, t, feat) for bank in self.banks], dim=1)  # (B, K, H, A)
+    def component_eps(self, x: torch.Tensor, t: torch.Tensor, feat: torch.Tensor, extra: list) -> torch.Tensor:
+        n_base = len(self.banks) - len(extra)
+        outs = [bank(x, t, feat) for bank in self.banks[:n_base]]
+        outs += [bank(x, t, f) for bank, f in zip(self.banks[n_base:], extra)]
+        return torch.cat(outs, dim=1)  # (B, K, H, A)
 
-    def composed_eps(self, x, t, feat, w) -> torch.Tensor:
-        return (w[:, :, None, None] * self.component_eps(x, t, feat)).sum(dim=1)
+    def composed_eps(self, x, t, feat, extra, w) -> torch.Tensor:
+        return (w[:, :, None, None] * self.component_eps(x, t, feat, extra)).sum(dim=1)
 
     # ----------------------------------------------------------------- training
     def loss(self, obs: torch.Tensor, actions: torch.Tensor) -> torch.Tensor:
         a0 = self.act_norm(actions)
-        feat = self.encoder(self.obs_norm(obs))
-        w = self.router_weights(feat)
+        o, feat, extra = self.encode(obs)
+        w = self.router_weights(o, feat)
         t = torch.randint(0, self.steps, (a0.shape[0],), device=a0.device)
         noise = torch.randn_like(a0)
         ab = self.alphas_cumprod[t].view(-1, 1, 1)
         noisy = ab.sqrt() * a0 + (1.0 - ab).sqrt() * noise
-        return F.mse_loss(self.composed_eps(noisy, t, feat, w), noise)
+        return F.mse_loss(self.composed_eps(noisy, t, feat, extra, w), noise)
 
     # ---------------------------------------------------------------- inference
     @torch.no_grad()
     def sample(self, obs: torch.Tensor, seed: int = 0, top_k: int | None = None) -> torch.Tensor:
         device = obs.device
         gen = torch.Generator().manual_seed(int(seed))
-        feat = self.encoder(self.obs_norm(obs))
-        w = self.router_weights(feat, top_k)
+        o, feat, extra = self.encode(obs)
+        w = self.router_weights(o, feat, top_k)
         b = obs.shape[0]
         x = torch.randn((b, self.horizon, self.action_dim), generator=gen).to(device)
         ac = self.alphas_cumprod
         for step in reversed(range(self.steps)):
             t = torch.full((b,), step, dtype=torch.long, device=device)
-            eps = self.composed_eps(x, t, feat, w)
+            eps = self.composed_eps(x, t, feat, extra, w)
             ab_t = ac[step]
             ab_prev = ac[step - 1] if step > 0 else torch.tensor(1.0, device=device)
             alpha_t = ab_t / ab_prev
@@ -184,8 +199,9 @@ class FactorizedDiffusionPolicy(nn.Module):
     def add_component(self, source: int, logit_offset: float = 0.0, new_router: str = "gate") -> None:
         """Append a new diffusion component upcycled (weights copied) from component ``source``.
 
-        new_router='gate': the existing router is kept as is and a new router g(o) gives the new component
-        weight g and scales the existing weights by 1 - g; g starts at sigmoid(logit_offset) everywhere.
+        new_router='gate': every trained part stays as is; the new component gets its own observation encoder
+        (a copy of the trained one) and a new router g(o) on the observation that gives it weight g and
+        scales the existing weights by 1 - g; g starts at sigmoid(logit_offset) everywhere.
         new_router='shared': the existing router gets one more output, its row copied from ``source`` and its
         bias shifted by ``logit_offset``."""
         offset = 0
@@ -198,11 +214,15 @@ class FactorizedDiffusionPolicy(nn.Module):
         extract_component(src_bank, local, new_bank)
         k_old = self.num_components
         if new_router == "gate":
-            gate = self._make_gate().to(new_bank.final_conv.weight.device)
+            dev = new_bank.final_conv.weight.device
+            gate = self._make_gate().to(dev)
             nn.init.zeros_(gate[-1].weight)
             with torch.no_grad():
                 gate[-1].bias.fill_(logit_offset)
+            enc = self._make_encoder().to(dev)
+            enc.load_state_dict(self.encoder.state_dict())
             self.gates.append(gate)
+            self.gate_encoders.append(enc)
             self.config["gated"] += 1
         elif self.config["gated"]:
             raise ValueError("a shared-router component cannot follow a gated one")

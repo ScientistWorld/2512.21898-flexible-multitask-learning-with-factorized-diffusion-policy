@@ -5,4 +5,4 @@ action: submit
 gpus: 1
 test: false
 milestone: secondary_claims
-notes: "Hardening round 5: paper III-C adaptation with the trained router frozen and a new router (gate) for the added component; dev-split recipe selection (gate init x sampling); reference alone through evaluate.sh/evaluate_test.sh; then seeds, variants and shortcuts through the hidden test."
+notes: "Hardening round 6: added component = upcycled U-Net + its own observation encoder (copy) + new router on the observation, all trained parts frozen; dev-split recipe selection; reference alone through evaluate.sh/evaluate_test.sh; then seeds, variants and shortcuts through the hidden test."
