@@ -1,0 +1,118 @@
+{
+  "_metadata": {
+    "split": "test",
+    "tolerance": 0.075,
+    "multitask_param_cap": 450000,
+    "adapted_param_cap": 558000,
+    "zero_shot_limit": 10.0,
+    "adapt_floor": 10.0
+  },
+  "methods": {
+    "fdp": {
+      "failures": [
+        "adaptation not achieved: new-task success 0.0% < 10.0%, so retention and updated-parameter fraction take their worst values"
+      ],
+      "multitask_parameters": 427661,
+      "adapted_parameters": 427661,
+      "updated_parameters": 0,
+      "zero_shot_new_task_success_rate": 0.0,
+      "multitask_per_task_success": {
+        "0": 88.66666666666667,
+        "1": 62.0,
+        "2": 83.33333333333334,
+        "3": 71.33333333333334,
+        "4": 89.33333333333333,
+        "5": 86.66666666666667,
+        "6": 76.66666666666667,
+        "7": 85.33333333333334
+      },
+      "multitask_mode_coverage_tv": 0.05378779351873965,
+      "tau_grid": {
+        "0.05": {
+          "success_rate": 47.75,
+          "worst_task_success_rate": 15.333333333333332,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 0.0,
+          "new_task_worst_task_success_rate": 0.0,
+          "retained_success_rate": 47.75
+        },
+        "0.075": {
+          "success_rate": 80.41666666666667,
+          "worst_task_success_rate": 62.0,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 0.0,
+          "new_task_worst_task_success_rate": 0.0,
+          "retained_success_rate": 80.41666666666667
+        },
+        "0.1": {
+          "success_rate": 92.66666666666666,
+          "worst_task_success_rate": 80.0,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 0.0,
+          "new_task_worst_task_success_rate": 0.0,
+          "retained_success_rate": 92.66666666666666
+        },
+        "0.125": {
+          "success_rate": 97.0,
+          "worst_task_success_rate": 89.33333333333333,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 0.0,
+          "new_task_worst_task_success_rate": 0.0,
+          "retained_success_rate": 97.0
+        },
+        "0.15": {
+          "success_rate": 98.25,
+          "worst_task_success_rate": 92.66666666666666,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 0.0,
+          "new_task_worst_task_success_rate": 0.0,
+          "retained_success_rate": 98.25
+        },
+        "0.2": {
+          "success_rate": 99.25,
+          "worst_task_success_rate": 98.0,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 0.0,
+          "new_task_worst_task_success_rate": 0.0,
+          "retained_success_rate": 99.25
+        },
+        "0.25": {
+          "success_rate": 99.66666666666667,
+          "worst_task_success_rate": 99.33333333333333,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 0.0,
+          "new_task_worst_task_success_rate": 0.0,
+          "retained_success_rate": 99.66666666666667
+        },
+        "0.3": {
+          "success_rate": 99.66666666666667,
+          "worst_task_success_rate": 99.33333333333333,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 0.0,
+          "new_task_worst_task_success_rate": 0.0,
+          "retained_success_rate": 99.66666666666667
+        }
+      },
+      "measured_retained_success_rate": 80.41666666666667,
+      "measured_updated_parameter_fraction": 0.0,
+      "new_task_per_task_success": {
+        "8": 0.0,
+        "9": 0.0,
+        "10": 0.0,
+        "11": 0.0
+      },
+      "new_task_worst_task_success_rate": 0.0,
+      "retained_per_task_success": {
+        "0": 88.66666666666667,
+        "1": 62.0,
+        "2": 83.33333333333334,
+        "3": 71.33333333333334,
+        "4": 89.33333333333333,
+        "5": 86.66666666666667,
+        "6": 76.66666666666667,
+        "7": 85.33333333333334
+      },
+      "new_task_mode_coverage_tv": 1.0
+    }
+  }
+}

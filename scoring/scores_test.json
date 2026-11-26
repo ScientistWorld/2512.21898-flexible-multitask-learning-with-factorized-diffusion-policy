@@ -31,10 +31,10 @@
           "updated_parameter_fraction": 0.20499283154121864
         },
         "fdp": {
-          "new_task_success_rate": 17.666666666666668,
-          "new_task_nearest_mode_rmse": 0.134287483080242,
-          "retained_success_rate": 0.8333333333333334,
-          "updated_parameter_fraction": 0.19203405017921146
+          "new_task_success_rate": 26.666666666666668,
+          "new_task_nearest_mode_rmse": 0.11205110590364972,
+          "retained_success_rate": 11.75,
+          "updated_parameter_fraction": 0.20797670250896058
         }
       }
     }

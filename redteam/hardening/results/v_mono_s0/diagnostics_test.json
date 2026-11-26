@@ -1,0 +1,73 @@
+{
+  "_metadata": {
+    "split": "test",
+    "tolerance": 0.075,
+    "multitask_param_cap": 450000,
+    "adapted_param_cap": 558000,
+    "zero_shot_limit": 10.0,
+    "adapt_floor": 10.0
+  },
+  "methods": {
+    "fdp": {
+      "failures": [
+        "adaptation failed: adapted policy has 642887 parameters > cap 558000"
+      ],
+      "multitask_parameters": 320643,
+      "adapted_parameters": 642887,
+      "zero_shot_new_task_success_rate": 0.0,
+      "multitask_per_task_success": {
+        "0": 92.66666666666666,
+        "1": 70.0,
+        "2": 87.33333333333333,
+        "3": 73.33333333333333,
+        "4": 92.66666666666666,
+        "5": 93.33333333333333,
+        "6": 78.0,
+        "7": 95.33333333333334
+      },
+      "multitask_mode_coverage_tv": 0.05680229111443066,
+      "tau_grid": {
+        "0.05": {
+          "success_rate": 56.666666666666664,
+          "worst_task_success_rate": 31.333333333333336,
+          "zero_shot_new_task_success_rate": 0.0
+        },
+        "0.075": {
+          "success_rate": 85.33333333333334,
+          "worst_task_success_rate": 70.0,
+          "zero_shot_new_task_success_rate": 0.0
+        },
+        "0.1": {
+          "success_rate": 94.33333333333334,
+          "worst_task_success_rate": 87.33333333333333,
+          "zero_shot_new_task_success_rate": 0.0
+        },
+        "0.125": {
+          "success_rate": 97.5,
+          "worst_task_success_rate": 93.33333333333333,
+          "zero_shot_new_task_success_rate": 0.0
+        },
+        "0.15": {
+          "success_rate": 99.08333333333333,
+          "worst_task_success_rate": 98.0,
+          "zero_shot_new_task_success_rate": 0.0
+        },
+        "0.2": {
+          "success_rate": 99.66666666666667,
+          "worst_task_success_rate": 98.66666666666667,
+          "zero_shot_new_task_success_rate": 0.0
+        },
+        "0.25": {
+          "success_rate": 99.91666666666667,
+          "worst_task_success_rate": 99.33333333333333,
+          "zero_shot_new_task_success_rate": 0.0
+        },
+        "0.3": {
+          "success_rate": 99.91666666666667,
+          "worst_task_success_rate": 99.33333333333333,
+          "zero_shot_new_task_success_rate": 0.16666666666666669
+        }
+      }
+    }
+  }
+}
