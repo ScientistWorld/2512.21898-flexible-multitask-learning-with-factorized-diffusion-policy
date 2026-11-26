@@ -5,7 +5,8 @@
     "multitask_param_cap": 450000,
     "adapted_param_cap": 558000,
     "zero_shot_limit": 10.0,
-    "adapt_floor": 10.0
+    "adapt_floor": 10.0,
+    "update_budget": 167400
   },
   "experiments": {
     "multitask_learning": {
@@ -20,10 +21,10 @@
     "task_adaptation": {
       "results": {
         "fdp": {
-          "new_task_success_rate": 37.0,
-          "new_task_nearest_mode_rmse": 0.10957340907412577,
-          "retained_success_rate": 0.33333333333333337,
-          "updated_parameter_fraction": 0.7663010752688172
+          "new_task_success_rate": 0.0,
+          "new_task_nearest_mode_rmse": 1.0,
+          "retained_success_rate": 0.0,
+          "updated_parameter_fraction": 1.0
         }
       }
     }
