@@ -1,0 +1,117 @@
+{
+  "_metadata": {
+    "split": "test",
+    "tolerance": 0.075,
+    "multitask_param_cap": 450000,
+    "adapted_param_cap": 558000,
+    "zero_shot_limit": 10.0,
+    "adapt_floor": 10.0,
+    "update_budget": 167400
+  },
+  "methods": {
+    "fdp": {
+      "failures": [],
+      "multitask_parameters": 427662,
+      "adapted_parameters": 427661,
+      "updated_parameters": 0,
+      "zero_shot_new_task_success_rate": 0.0,
+      "multitask_per_task_success": {
+        "0": 82.66666666666667,
+        "1": 45.33333333333333,
+        "2": 84.0,
+        "3": 64.0,
+        "4": 90.66666666666666,
+        "5": 88.66666666666667,
+        "6": 66.0,
+        "7": 91.33333333333333
+      },
+      "multitask_mode_coverage_tv": 0.06559797876137208,
+      "tau_grid": {
+        "0.05": {
+          "success_rate": 46.33333333333333,
+          "worst_task_success_rate": 22.0,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 20.0,
+          "new_task_worst_task_success_rate": 8.666666666666668,
+          "retained_success_rate": 46.33333333333333
+        },
+        "0.075": {
+          "success_rate": 76.58333333333334,
+          "worst_task_success_rate": 45.33333333333333,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 56.00000000000001,
+          "new_task_worst_task_success_rate": 38.0,
+          "retained_success_rate": 76.58333333333334
+        },
+        "0.1": {
+          "success_rate": 89.25,
+          "worst_task_success_rate": 70.0,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 74.5,
+          "new_task_worst_task_success_rate": 56.00000000000001,
+          "retained_success_rate": 89.25
+        },
+        "0.125": {
+          "success_rate": 95.0,
+          "worst_task_success_rate": 88.0,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 86.33333333333333,
+          "new_task_worst_task_success_rate": 77.33333333333333,
+          "retained_success_rate": 95.0
+        },
+        "0.15": {
+          "success_rate": 96.75,
+          "worst_task_success_rate": 90.0,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 91.66666666666666,
+          "new_task_worst_task_success_rate": 84.66666666666667,
+          "retained_success_rate": 96.75
+        },
+        "0.2": {
+          "success_rate": 99.0,
+          "worst_task_success_rate": 96.66666666666667,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 96.16666666666667,
+          "new_task_worst_task_success_rate": 92.0,
+          "retained_success_rate": 99.0
+        },
+        "0.25": {
+          "success_rate": 99.41666666666666,
+          "worst_task_success_rate": 97.33333333333334,
+          "zero_shot_new_task_success_rate": 0.0,
+          "new_task_success_rate": 97.83333333333334,
+          "new_task_worst_task_success_rate": 95.33333333333334,
+          "retained_success_rate": 99.41666666666666
+        },
+        "0.3": {
+          "success_rate": 99.5,
+          "worst_task_success_rate": 97.33333333333334,
+          "zero_shot_new_task_success_rate": 1.1666666666666667,
+          "new_task_success_rate": 98.33333333333333,
+          "new_task_worst_task_success_rate": 96.0,
+          "retained_success_rate": 99.5
+        }
+      },
+      "measured_retained_success_rate": 76.58333333333334,
+      "measured_updated_parameter_fraction": 0.0,
+      "new_task_per_task_success": {
+        "8": 72.0,
+        "9": 38.0,
+        "10": 70.66666666666667,
+        "11": 43.333333333333336
+      },
+      "new_task_worst_task_success_rate": 38.0,
+      "retained_per_task_success": {
+        "0": 82.66666666666667,
+        "1": 45.33333333333333,
+        "2": 84.0,
+        "3": 64.0,
+        "4": 90.66666666666666,
+        "5": 88.66666666666667,
+        "6": 66.0,
+        "7": 91.33333333333333
+      },
+      "new_task_mode_coverage_tv": 0.1214938165392056
+    }
+  }
+}

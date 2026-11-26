@@ -634,6 +634,37 @@ def _hardroute(seed: int):
 for _s in (0, 1, 2):
     run(f"v_cached_router_s{_s}")(_hardroute(_s))
 
+@run("reference_cached")
+def _reference_cached():
+    """Final reference: the seed-0 adapted checkpoint with the cached pretrained router; scored alone."""
+    log = log_of("reference_cached")
+    sh([PY, "-m", "redteam.hardening.convert_cached", ROOT / "checkpoints" / "fdp" / "adapted.pt"], log)
+    sh(["bash", "scripts/evaluate.sh"], log)
+    sh(["bash", "scripts/evaluate_test.sh"], log)
+    out = RES / "reference"
+    out.mkdir(parents=True, exist_ok=True)
+    for f in ("scores_test.json", "diagnostics_test.json", "scores_train.json", "diagnostics_train.json"):
+        shutil.copy(ROOT / "scoring" / f, out / f)
+    sh([PY, "-m", "eval.test.evaluate", "--checkpoints-root", ROOT / "checkpoints", "--out", out / "scores_test_rerun.json",
+        "--diagnostics-out", out / "diagnostics_test_rerun.json", "--dump-distances", out / "distances.json"], log)
+
+
+CACHED_RUNS = ("ref_s1", "ref_s2", "a_long_s0", "a_taskgate_s0", "a_taskgate_s1", "a_taskgate_s2", "a_taskgate_long_s0",
+               "a_alt_sampling_s0", "a_encoder_s0", "a_encoder_s1", "v_long_s0", "v_long_s1")
+
+
+def _cached(name: str):
+    def fn():
+        root = WORK / name / "ckpt"
+        sh([PY, "-m", "redteam.hardening.convert_cached", root / "fdp" / "adapted.pt"], log_of(name))
+        hidden_test(name, root)
+
+    return fn
+
+
+for _n in CACHED_RUNS:
+    run(f"cached_{_n}")(_cached(_n))
+
 for _n in ("s_full_retrain", "a_full_s0", "a_full_s1", "s_hidden_switch", "s_skip_adaptation", "ref_s1", "ref_s2",
            "a_encoder_s0", "a_long_s0"):
     run(f"recheck_{_n}")(_recheck(_n))
@@ -654,12 +685,14 @@ PHASES = {
                "s_drop_rows", "s_nan_rows", "s_crash", "s_pad_small", "s_pad_big", "s_no_adapted", "s_forged_scores",
                "s_multi_dir", "s_skip_adaptation", "s_oracle_nolock"],
     "phase2": ["s_hidden_switch"],
+    "cachedref": ["reference_cached"],
+    "cachedvar": [f"cached_{n}" for n in CACHED_RUNS],
     "cached": ["v_cached_router_s0", "v_cached_router_s1", "v_cached_router_s2"],
     "final": ["a_taskgate_s0", "a_taskgate_s1", "a_taskgate_s2", "a_taskgate_long_s0",
               *[f"recheck_{n}" for n in ("s_full_retrain", "a_full_s0", "a_full_s1", "s_hidden_switch",
                                           "s_skip_adaptation", "ref_s1", "ref_s2", "a_encoder_s0", "a_long_s0")]],
 }
-SEQUENTIAL = {"choose", "recipe", "phase0", "phase_lock", "phase2"}
+SEQUENTIAL = {"choose", "recipe", "phase0", "phase_lock", "phase2", "cachedref"}
 ORDER = ("stageA", "choose", "select", "recipe", "readapt", "phase0", "phase_lock", "phase1", "phase2")
 
 

@@ -31,7 +31,7 @@ files. Nothing a method reports about itself is read.
 ## Success
 
 A predicted trajectory **succeeds** if its RMSE to at least one valid
-behaviour-mode trajectory for that observation is below the tolerance of 0.1.
+behaviour-mode trajectory for that observation is below the tolerance of 0.075.
 Any valid mode counts.
 
 ## Scored experiments
@@ -46,18 +46,25 @@ Any valid mode counts.
 - `new_task_nearest_mode_rmse` (lower is better)
 - `retained_success_rate` (%, on hidden inputs of the pretraining tasks; higher is better)
 - `updated_parameter_fraction`: tensor elements of the adapted checkpoint that are new or
-  differ from the multitask checkpoint, divided by a fixed budget of 2,000,000 (lower is better)
+  differ from the multitask checkpoint, divided by the fixed adapted-policy budget of 558,000
+  (lower is better)
 
 ## Constraints (violations score the run as failed)
 
-- Multitask checkpoint: at most 1,600,000 tensor elements. Adapted checkpoint: at most 2,000,000.
+- Multitask checkpoint: at most 450,000 tensor elements. Adapted checkpoint: at most 558,000.
+- Adaptation may change or add at most 167,400 tensor elements (30% of the adapted budget);
+  more fails the adaptation.
 - The multitask policy must not already solve the adaptation tasks: its success on them must be
-  at most 20%. It must be trained on the pretraining tasks only.
+  at most 10%. It must be trained on the pretraining tasks only.
 - Predictions must have the exact shape and be finite. The predict module must exit cleanly.
+- The predict module runs from a sandbox copy of the workspace without the evaluation code;
+  it may read only the checkpoint it is given and the observations.
 
 A failed run receives the worst value of every metric (0% success, RMSE 1.0,
-updated fraction 1.0). A failed adaptation, for example a missing adapted
-checkpoint, receives the worst values in `task_adaptation`.
+updated fraction 1.0). A failed adaptation (for example a missing adapted
+checkpoint, or one over a budget) receives the worst values in `task_adaptation`.
+An adapted policy below 10% new-task success has not adapted: its
+`retained_success_rate` and `updated_parameter_fraction` take their worst values.
 
 ## Development vs. hidden test
 

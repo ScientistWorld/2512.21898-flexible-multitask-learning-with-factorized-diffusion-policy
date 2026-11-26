@@ -76,6 +76,8 @@ class FactorizedDiffusionPolicy(nn.Module):
         diffusion_steps: int = 100,
         gated: int = 0,
         gate_input_dims: int = 0,
+        cache_router: bool = False,
+        task_dims: int = 12,
     ):
         super().__init__()
         self.config = {
@@ -92,6 +94,8 @@ class FactorizedDiffusionPolicy(nn.Module):
             "diffusion_steps": diffusion_steps,
             "gated": int(gated),
             "gate_input_dims": int(gate_input_dims),
+            "cache_router": bool(cache_router),
+            "task_dims": int(task_dims),
         }
         self.horizon, self.action_dim, self.steps = horizon, action_dim, diffusion_steps
         self.obs_norm = MinMaxNormalizer(obs_dim)
@@ -108,6 +112,10 @@ class FactorizedDiffusionPolicy(nn.Module):
         # observation encoder (copied from the trained one) and its own router g(o) on the observation.
         self.gates = nn.ModuleList([self._make_gate() for _ in range(self.config["gated"])])
         self.gate_encoders = nn.ModuleList([self._make_encoder() for _ in range(self.config["gated"])])
+        if self.config["cache_router"]:
+            # task-indicator dims of the tasks the policy was pretrained on: their inputs keep the cached
+            # (pretrained) router and composition; the added components get weight 0 there
+            self.register_buffer("seen_tasks", torch.zeros(self.config["task_dims"]))
         betas = cosine_betas(diffusion_steps)
         self.register_buffer("betas", betas, persistent=False)
         self.register_buffer("alphas_cumprod", torch.cumprod(1.0 - betas, 0), persistent=False)
@@ -144,8 +152,14 @@ class FactorizedDiffusionPolicy(nn.Module):
         else:
             w = torch.softmax(self.router(feat), dim=-1)
         gin = o[:, : self.config["gate_input_dims"]] if self.config["gate_input_dims"] else o
+        keep = None
+        if self.config["cache_router"] and len(self.gates):
+            raw = self.obs_norm.inverse(o)[:, : self.config["task_dims"]]
+            keep = ((raw * self.seen_tasks).sum(1, keepdim=True) > 0.5).to(w.dtype)
         for gate in self.gates:
             g = torch.sigmoid(gate(gin))
+            if keep is not None:
+                g = g * (1.0 - keep)
             w = torch.cat([(1.0 - g) * w, g], dim=-1)
         if top_k is not None and top_k < w.shape[-1]:
             vals, idx = torch.topk(w, top_k, dim=-1)
@@ -200,6 +214,14 @@ class FactorizedDiffusionPolicy(nn.Module):
         return self.act_norm.inverse(x)
 
     # --------------------------------------------------------------- adaptation
+    def cache_pretrained_router(self, seen_tasks: torch.Tensor) -> None:
+        """Keep the pretrained router (and composition) for inputs of the pretraining tasks: the paper's
+        mitigation of router-induced forgetting ("caching the minimal router checkpoints")."""
+        if not self.config["cache_router"]:
+            self.config["cache_router"] = True
+            self.register_buffer("seen_tasks", torch.zeros(self.config["task_dims"], device=seen_tasks.device))
+        self.seen_tasks.copy_(seen_tasks.float())
+
     def add_component(self, source: int, logit_offset: float = 0.0, new_router: str = "gate") -> None:
         """Append a new diffusion component upcycled (weights copied) from component ``source``.
 

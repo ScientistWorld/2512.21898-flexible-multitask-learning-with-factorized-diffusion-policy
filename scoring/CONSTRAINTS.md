@@ -9,9 +9,10 @@
 - No external data.
 
 ## Model scale
-- Multitask checkpoint ≤ 1,600,000 tensor elements; adapted checkpoint ≤ 2,000,000
-  (enforced by the evaluator). Every number the policy uses must be in the checkpoint's
-  `state_dict`.
+- Multitask checkpoint ≤ 450,000 tensor elements; adapted checkpoint ≤ 558,000, of which at
+  most 167,400 may be new or changed relative to the multitask checkpoint (enforced by the
+  evaluator). Every number the policy uses must be in the checkpoint's `state_dict`; do not
+  hide parameters as constants in code.
 - Keep the action format (16 × 2 trajectory) and the one-sample-per-observation protocol.
 
 ## Evaluation

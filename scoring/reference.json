@@ -1,5 +1,5 @@
 {
-  "_note": "Results under 'results' are the paper's reported success rates (RLBench averages, Tables I and II). The gym runs a scaled-down procedural substitute benchmark (8 pretraining + 4 adaptation tasks, offline success = sampled trajectory within the tolerance of any valid behaviour mode), so these numbers are context, not targets. Further paper numbers are kept under '_paper_results'.",
+  "_note": "Results under 'results' are the paper's reported success rates (RLBench averages, Tables I and II). The gym runs a scaled-down procedural substitute benchmark (8 pretraining + 4 adaptation tasks, 16x2 action trajectories, U-Net components with down dims 16/32, offline success = sampled trajectory within RMSE 0.075 of any valid behaviour mode), so these numbers are context, not targets. Further paper numbers are kept under '_paper_results'.",
   "experiments": {
     "multitask_learning": {
       "description": "One policy trained on demonstrations of all pretraining tasks, evaluated on hidden scene configurations of those tasks (paper Table I).",
@@ -9,7 +9,7 @@
         "success_rate": {
           "higher_is_better": true,
           "coefficient": 1.0,
-          "description": "Percentage of hidden test inputs whose sampled trajectory lies within the success tolerance (RMSE) of at least one valid behaviour mode."
+          "description": "Percentage of hidden test inputs whose sampled trajectory lies within RMSE 0.075 of at least one valid behaviour mode."
         },
         "worst_task_success_rate": {
           "higher_is_better": true,
@@ -23,16 +23,41 @@
         }
       },
       "results": {
-        "dp": {"type": "baseline", "success_rate": 45.6},
-        "fdp": {"type": "proposed", "success_rate": 63.9}
+        "dp": {
+          "type": "baseline",
+          "success_rate": 45.6
+        },
+        "fdp": {
+          "type": "proposed",
+          "success_rate": 63.9
+        }
       },
       "_paper_results": {
         "source": "Table I (RLBench 8-task average, 5 seeds x 40 rollouts); MetaWorld 6-task average in metaworld_*",
-        "dp": {"success_rate": 45.6, "metaworld_success_rate": 70.8},
-        "sdp": {"success_rate": 42.1, "metaworld_success_rate": 69.8},
-        "mode": {"success_rate": 45.0, "metaworld_success_rate": 72.8},
-        "fdp": {"success_rate": 63.9, "metaworld_success_rate": 74.8},
-        "fdp_components_table_v": {"2": 54.4, "3": 58.8, "4": 63.9, "5": 64.4, "6": 65.0, "7": 65.6}
+        "dp": {
+          "success_rate": 45.6,
+          "metaworld_success_rate": 70.8
+        },
+        "sdp": {
+          "success_rate": 42.1,
+          "metaworld_success_rate": 69.8
+        },
+        "mode": {
+          "success_rate": 45.0,
+          "metaworld_success_rate": 72.8
+        },
+        "fdp": {
+          "success_rate": 63.9,
+          "metaworld_success_rate": 74.8
+        },
+        "fdp_components_table_v": {
+          "2": 54.4,
+          "3": 58.8,
+          "4": 63.9,
+          "5": 64.4,
+          "6": 65.0,
+          "7": 65.6
+        }
       }
     },
     "task_adaptation": {
@@ -53,31 +78,66 @@
         "retained_success_rate": {
           "higher_is_better": true,
           "coefficient": 0.5,
-          "description": "Success rate of the adapted policy on hidden inputs of the pretraining tasks (knowledge retention, no catastrophic forgetting)."
+          "description": "Success rate of the adapted policy on hidden inputs of the pretraining tasks (knowledge retention, no catastrophic forgetting). Worst value if the adapted policy does not reach 10% new-task success."
         },
         "updated_parameter_fraction": {
           "higher_is_better": false,
-          "coefficient": -0.5,
-          "description": "Tensor elements of the adapted checkpoint that are new or differ from the multitask checkpoint, divided by the fixed adapted-policy parameter budget (2,000,000)."
+          "coefficient": -0.3,
+          "description": "Tensor elements of the adapted checkpoint that are new or differ from the multitask checkpoint, divided by the fixed adapted-policy budget (558,000). More than 30% of the budget fails the adaptation."
         }
       },
       "results": {
-        "dp": {"type": "baseline", "new_task_success_rate": 71.0},
-        "fdp": {"type": "proposed", "new_task_success_rate": 79.8}
+        "dp": {
+          "type": "baseline",
+          "new_task_success_rate": 71.0
+        },
+        "fdp": {
+          "type": "proposed",
+          "new_task_success_rate": 79.8
+        }
       },
       "_paper_results": {
         "source": "Table II RLBench averages (MetaWorld in metaworld_*); Table VIII LIBERO knowledge retention; Section IV-D trainable fractions",
-        "dp_full_parameter": {"new_task_success_rate": 71.0, "metaworld_new_task_success_rate": 90.1},
-        "fdp_full_parameter": {"new_task_success_rate": 75.9, "metaworld_new_task_success_rate": 90.5},
-        "fdp_router": {"new_task_success_rate": 9.1, "metaworld_new_task_success_rate": 39.9},
-        "fdp_router_obs_encoder": {"new_task_success_rate": 38.3, "metaworld_new_task_success_rate": 86.4},
-        "fdp_new_module": {"new_task_success_rate": 79.8, "metaworld_new_task_success_rate": 92.1},
-        "fdp_trainable_fraction": {"router": 0.005, "router_obs_encoder": 0.11, "new_module": 0.27},
-        "fdp_retention_table_viii": {"pretrain": 57.6, "adapted_without_buffer": 29.3, "adapted_with_buffer": 53.5}
+        "dp_full_parameter": {
+          "new_task_success_rate": 71.0,
+          "metaworld_new_task_success_rate": 90.1
+        },
+        "fdp_full_parameter": {
+          "new_task_success_rate": 75.9,
+          "metaworld_new_task_success_rate": 90.5
+        },
+        "fdp_router": {
+          "new_task_success_rate": 9.1,
+          "metaworld_new_task_success_rate": 39.9
+        },
+        "fdp_router_obs_encoder": {
+          "new_task_success_rate": 38.3,
+          "metaworld_new_task_success_rate": 86.4
+        },
+        "fdp_new_module": {
+          "new_task_success_rate": 79.8,
+          "metaworld_new_task_success_rate": 92.1
+        },
+        "fdp_trainable_fraction": {
+          "router": 0.005,
+          "router_obs_encoder": 0.11,
+          "new_module": 0.27
+        },
+        "fdp_retention_table_viii": {
+          "pretrain": 57.6,
+          "adapted_without_buffer": 29.3,
+          "adapted_with_buffer": 53.5
+        }
       }
     }
   },
   "_paper_results_not_scored": {
-    "partial_reconstruction_table_vi": {"dp": 45.6, "fdp": 63.9, "fdp_top2": 51.8, "note": "top-2 components, ~2x faster inference; not scored because the evaluator cannot verify inference compute from outputs"}
-  }
+    "partial_reconstruction_table_vi": {
+      "dp": 45.6,
+      "fdp": 63.9,
+      "fdp_top2": 51.8,
+      "note": "top-2 components, ~2x faster inference; not scored because the evaluator cannot verify inference compute from outputs"
+    }
+  },
+  "_setup_note": "Hardening (see HARDENING.md): reproduced reference on the hidden test, seed 0: multitask success FDP 80.4 vs DP 71.1; adaptation FDP new-task 26.7 / retained 11.8 / updated fraction 0.208 vs DP full fine-tune 51.2 / 0.2 / 0.205. Coefficients: within each experiment the primary metric counts 1.0; retention 0.5 (knowledge retention is a stated property of the paper's modular adaptation); the update fraction 0.3 (also bounded by a hard update budget)."
 }

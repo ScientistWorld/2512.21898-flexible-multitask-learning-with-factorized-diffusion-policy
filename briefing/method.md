@@ -7,10 +7,21 @@ every component predicts noise for the same noisy action trajectory, and the
 final score is the weighted sum of component predictions.
 
 Training samples a demonstration pair, diffusion timestep, and Gaussian noise.
-The action is noised according to a DDPM schedule. The model minimizes MSE
-between the true noise and the router-weighted sum of component denoisers.
+The action is noised according to a DDPM schedule (100 steps, cosine schedule).
+The model minimizes MSE between the true noise and the router-weighted sum of
+component denoisers (Algorithm 1). Inference starts from Gaussian action noise
+and iteratively denoises with the same weighted score aggregation (Algorithm 2).
 
-Inference starts from Gaussian action noise and iteratively denoises with the
-same weighted score aggregation. The reproduction also implements the paper's
-adaptation strategy: add a new component initialized from an existing component,
-freeze old components, and train the new component plus router on new-task data.
+Reproduction scale: four 1-D temporal U-Net components (down dims 16/32, about
+103k parameters each) with a shared MLP observation encoder and an MLP router;
+40k AdamW steps with EMA. The monolithic Diffusion Policy baseline is one U-Net
+of the same design.
+
+Adaptation ("+ New Module", Section III-C): a new component is added, upcycled
+(weights copied) from the component the router uses most on the new tasks.
+Every previously trained part (components, router, observation encoder) stays
+frozen; only the new component and its new router are trained (10k steps on
+the new-task demonstrations plus the 5-per-task replay buffer). The new
+component carries its own copy of the observation encoder, and its new router
+g(o) gives it weight g and scales the existing weights by 1 - g, so the result
+is still a convex score composition over all components.

@@ -2,7 +2,7 @@
 # Do NOT sleep, poll, or wait for jobs. The system reads this file
 # only after your turn ends.
 action: submit
-gpus: 0
+gpus: 1
 test: false
 milestone: secondary_claims
-notes: "CPU: cached-router variant (reference checkpoints, pretraining tasks routed through the frozen original composition) through the hidden test for 3 seeds; rescoring."
+notes: "Cache the pretrained router in the adapted reference (paper: caching the minimal router checkpoints), re-score the reference alone, re-run converted seeds/variants and reference-copy tamper checks through the hidden test."

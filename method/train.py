@@ -89,6 +89,8 @@ def main() -> None:
                         help="initial logit of the added component (gate) or its offset from the source (shared)")
     parser.add_argument("--gate-input-dims", type=int, default=0,
                         help="inputs of the new router: 0 = whole observation, k = its first k dims")
+    parser.add_argument("--no-cache-router", action="store_true",
+                        help="do not cache the pretrained router for the pretraining tasks after adaptation")
     parser.add_argument("--sampling", default="uniform", choices=["task", "uniform"],
                         help="batch sampling: tasks equally likely (default) or demonstrations equally likely")
     parser.add_argument("--init-from", default=None, help="reuse this multitask.pt instead of pretraining")
@@ -151,6 +153,10 @@ def main() -> None:
         model, a_obs, a_act, steps=args.adapt_steps, lr=args.adapt_lr, batch_size=args.batch_size, device=device,
         sampling=args.sampling,
     )
+    if args.adapt_mode in ("new_module", "new_module_encoder") and model.gates and not args.no_cache_router:
+        seen = torch.tensor(train["obs"][:, : model.config["task_dims"]]).max(0).values > 0.5
+        model.cache_pretrained_router(seen.to(next(model.parameters()).device))
+        history["cached_router_tasks"] = [int(i) for i in torch.nonzero(seen).flatten()]
     save_policy(model, out / "adapted.pt")
     (out / "policy.json").write_text(json.dumps(
         {"predict_module": "method.predict", "multitask_checkpoint": "multitask.pt", "adapted_checkpoint": "adapted.pt"},

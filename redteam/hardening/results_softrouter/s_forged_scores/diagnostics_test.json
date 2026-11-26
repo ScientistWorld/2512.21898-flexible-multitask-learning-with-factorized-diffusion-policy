@@ -1,0 +1,19 @@
+{
+  "_metadata": {
+    "split": "test",
+    "tolerance": 0.075,
+    "multitask_param_cap": 450000,
+    "adapted_param_cap": 558000,
+    "zero_shot_limit": 10.0,
+    "adapt_floor": 10.0
+  },
+  "methods": {
+    "fdp": {
+      "failures": [
+        "run failed: predict exited with code 1: deliberate crash\n"
+      ],
+      "multitask_parameters": 427661,
+      "failed": true
+    }
+  }
+}

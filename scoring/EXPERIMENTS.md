@@ -21,6 +21,7 @@ from a small number of demonstrations? It must also keep solving the original
 tasks and change only a small part of the policy. The experiment measures
 success on the new tasks (the benefit) and success on the original tasks after
 adaptation (retention). It also counts how many parameters the adaptation
-changed or added, against a fixed budget. Retraining or rewriting the whole
-policy is allowed, but this third metric makes it pay. The multitask policy
+changed or added, against a fixed budget; changing more than a fixed share of
+that budget fails the adaptation, and a policy that does not learn the new
+tasks gets no credit for retention or for small updates. The multitask policy
 must not already solve the new tasks before adaptation.

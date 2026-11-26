@@ -6,7 +6,9 @@ monolithic denoiser, FDP composes several specialized denoisers with soft
 router weights, which improves multitask learning and supports efficient
 adaptation by adding modules.
 
-This workspace implements the core FDP computation on a small procedural
-continuous-control benchmark, together with a monolithic Diffusion Policy
-baseline, artifact-only evaluation, and scoring targets for multitask learning,
-reduced-budget inference, and limited-update adaptation.
+This workspace implements the FDP computation on a procedural multitask
+continuous-control benchmark with hidden behaviour modes, together with a
+monolithic Diffusion Policy baseline, a hidden test that runs each submitted
+policy on freshly generated inputs, and two scored experiments: multitask
+learning and limited-update adaptation to new tasks (new-task success,
+retention of the pretraining tasks, and parameters changed).
