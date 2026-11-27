@@ -24,7 +24,7 @@
           "new_task_success_rate": 28.833333333333332,
           "new_task_nearest_mode_rmse": 0.10665608997159821,
           "retained_success_rate": 0.0,
-          "updated_parameter_fraction": 0.22850716845878136
+          "updated_parameter_fraction": 0.22852867383512546
         }
       }
     }

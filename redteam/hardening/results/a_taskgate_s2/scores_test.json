@@ -23,8 +23,8 @@
         "fdp": {
           "new_task_success_rate": 22.0,
           "new_task_nearest_mode_rmse": 0.12126742770808141,
-          "retained_success_rate": 6.833333333333333,
-          "updated_parameter_fraction": 0.20660035842293906
+          "retained_success_rate": 76.25,
+          "updated_parameter_fraction": 0.20662186379928316
         }
       }
     }
