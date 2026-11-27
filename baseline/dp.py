@@ -192,6 +192,9 @@ def main() -> None:
                               sampling=args.sampling)
     save(model, out / "multitask.pt")
 
+    # reseed so that adapting a saved multitask checkpoint (--init-from) matches the end-to-end run
+    torch.manual_seed(args.seed)
+    np.random.seed(args.seed)
     adapt = load_split("adapt_train", args.data_dir)
     a_obs = torch.tensor(adapt["obs"], dtype=torch.float32)
     a_act = torch.tensor(adapt["actions"], dtype=torch.float32)

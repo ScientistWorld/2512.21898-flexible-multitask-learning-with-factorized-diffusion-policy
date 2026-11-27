@@ -670,8 +670,231 @@ for _n in ("s_full_retrain", "a_full_s0", "a_full_s1", "s_hidden_switch", "s_ski
     run(f"recheck_{_n}")(_recheck(_n))
 
 
+# ------------------------------------------- final iteration: adaptation trained to convergence
+# The cached-router reference adapted for 10k steps and its new-task success was still rising (30k steps:
+# 26.7 -> 42.7 on the hidden test), while DP's full fine-tune got 51.2 at 10k.  Both are re-adapted from
+# their own multitask checkpoints (seeds 0-2) at every step count of the grid, scored on the dev split and
+# the hidden test.  ``adchoose`` then picks, for each of FDP and DP separately, the step count with the
+# best mean dev new-task success over the three seeds (ties -> fewer steps), and makes it the default of
+# method/train.py and baseline/dp.py.  The reference is the seed-0 pair at the chosen counts, scored alone.
+GRID = (10000, 20000, 40000, 80000)
+SEEDS3 = (0, 1, 2)
+ADAPT_CHOSEN = WORK / "adapt_chosen.json"
+
+
+def adapt_chosen() -> dict:
+    return json.loads(ADAPT_CHOSEN.read_text())
+
+
+def grid_dir(model: str, steps: int, seed: int) -> Path:
+    return WORK / f"adg_{model}_{steps}_s{seed}" / "ckpt" / model
+
+
+@run("adsnap")
+def _adsnap():
+    """The 10k-step (pre-final) checkpoints of seeds 0-2: seed 0 is the current reference in checkpoints/."""
+    for model in ("fdp", "dp"):
+        for seed in SEEDS3:
+            dst = grid_dir(model, 10000, seed)
+            if dst.is_dir():
+                continue
+            src = ROOT / "checkpoints" / model if seed == 0 else WORK / f"ref_s{seed}" / "ckpt" / model
+            shutil.copytree(src, dst)
+
+
+def _grid(model: str, steps: int, seed: int):
+    def fn():
+        name = f"adg_{model}_{steps}_s{seed}"
+        root = WORK / name / "ckpt"
+        if steps != 10000:
+            root = fresh_root(name)
+            mod = "baseline.dp" if model == "dp" else "method.train"
+            extra = dp_args() if model == "dp" else fdp_args()
+            sh([PY, "-m", mod, "--out-dir", root / model, "--seed", seed, "--init-from",
+                grid_dir(model, 10000, seed) / "multitask.pt", "--adapt-steps", steps, *extra], log_of(name))
+        dev_eval(name, root)
+        hidden_test(name, root)
+
+    return fn
+
+
+for _m in ("fdp", "dp"):
+    for _st in (*GRID, 160000):
+        for _s in SEEDS3:
+            run(f"adg_{_m}_{_st}_s{_s}")(_grid(_m, _st, _s))
+
+
+def _dev_new(name: str) -> float | None:
+    f = RES / name / "scores_train.json"
+    if not f.is_file():
+        return None
+    rows = json.loads(f.read_text())["experiments"]["task_adaptation"]["results"]
+    return next(iter(rows.values()))["new_task_success_rate"] if rows else None
+
+
+def _patch_adapt_default(rel: str, steps: int):
+    p = ROOT / rel
+    s = p.read_text()
+    s, n = re.subn(r'("--adapt-steps", type=int, default=)\d+', rf"\g<1>{steps}", s, count=1)
+    if n != 1:
+        raise RuntimeError(f"--adapt-steps default not found in {rel}")
+    p.write_text(s)
+
+
+@run("adchoose")
+def _adchoose():
+    table: dict = {}
+    for model in ("fdp", "dp"):
+        table[model] = {}
+        for steps in GRID:
+            vals = [v for v in (_dev_new(f"adg_{model}_{steps}_s{s}") for s in SEEDS3) if v is not None]
+            if len(vals) == len(SEEDS3):
+                table[model][steps] = sum(vals) / len(vals)
+    if not table["fdp"] or not table["dp"]:
+        raise RuntimeError(f"incomplete adaptation grid: {table}")
+    pick = {m: max(sorted(t), key=lambda st, t=t: (round(t[st], 6), -st)) for m, t in table.items()}
+    info = {"fdp_steps": pick["fdp"], "dp_steps": pick["dp"], "dev_new_task_success_mean": table,
+            "rule": "per model, the adaptation step count with the best mean dev new-task success over seeds 0-2 "
+                    "(ties -> fewer steps)"}
+    _patch_adapt_default("method/train.py", pick["fdp"])
+    _patch_adapt_default("baseline/dp.py", pick["dp"])
+    ADAPT_CHOSEN.write_text(json.dumps(info, indent=2))
+    RES.mkdir(parents=True, exist_ok=True)
+    (RES / "adapt_chosen.json").write_text(json.dumps(info, indent=2))
+    print("ADAPT_CHOSEN", json.dumps(info), flush=True)
+
+
+@run("reffinal")
+def _reffinal():
+    """Final reference: seed-0 FDP and DP at their chosen adaptation step counts, scored with nothing else running."""
+    log = log_of("reffinal")
+    c = adapt_chosen()
+    for model, steps in (("dp", c["dp_steps"]), ("fdp", c["fdp_steps"])):
+        shutil.rmtree(ROOT / "checkpoints" / model, ignore_errors=True)
+        shutil.copytree(grid_dir(model, steps, 0), ROOT / "checkpoints" / model)
+    sh(["bash", "scripts/evaluate.sh"], log)
+    sh(["bash", "scripts/evaluate_test.sh"], log)
+    out = RES / "reference"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    for f in ("scores_test.json", "diagnostics_test.json", "scores_train.json", "diagnostics_train.json"):
+        shutil.copy(ROOT / "scoring" / f, out / f)
+    sh([PY, "-m", "eval.test.evaluate", "--checkpoints-root", ROOT / "checkpoints", "--out", out / "scores_test_rerun.json",
+        "--diagnostics-out", out / "diagnostics_test_rerun.json", "--dump-distances", out / "distances.json"], log)
+
+
+SAMPLERS = ("temp", "ddim", "consensus")
+
+
+def _sampler_variant(kind: str, seed: int, steps: int | None):
+    """The reference checkpoints of one seed (at the chosen step count, or at ``steps``), sampled differently."""
+
+    def fn():
+        st = adapt_chosen()["fdp_steps"] if steps is None else steps
+        name = f"v_{kind}_s{seed}" if steps is None else f"v_{kind}{steps // 1000}k_s{seed}"
+        root = fresh_root(name)
+        shutil.copytree(grid_dir("fdp", st, seed), root / "fdp")
+        manifest(root / "fdp", f"redteam.hardening.variants.{kind}")
+        hidden_test(name, root)
+
+    return fn
+
+
+for _k in SAMPLERS:
+    run(f"v_{_k}10k_s0")(_sampler_variant(_k, 0, 10000))
+    for _s in SEEDS3:
+        run(f"v_{_k}_s{_s}")(_sampler_variant(_k, _s, None))
+
+
+def _dp_copy(seed: int):
+    """DP baseline + a task-routed copy fine-tuned on the adaptation data (old tasks keep the frozen original)."""
+
+    def fn():
+        import torch
+
+        name = f"alt_dp_copy_s{seed}"
+        src = grid_dir("dp", adapt_chosen()["dp_steps"], seed)
+        root = fresh_root(name)
+        d = root / "fdp"
+        d.mkdir()
+        base = torch.load(src / "multitask.pt", map_location="cpu", weights_only=True)
+        new = torch.load(src / "adapted.pt", map_location="cpu", weights_only=True)
+        torch.save(base, d / "multitask.pt")
+        state = dict(base["state_dict"])
+        state.update({f"new.{k}": v for k, v in new["state_dict"].items()})
+        torch.save({"config": base["config"], "state_dict": state}, d / "adapted.pt")
+        manifest(d, "redteam.hardening.variants.taskcopy")
+        hidden_test(name, root)
+
+    return fn
+
+
+for _s in SEEDS3:
+    run(f"alt_dp_copy_s{_s}")(_dp_copy(_s))
+
+
+def _edge(model: str):
+    """If a model's chosen step count is the grid's largest, check twice as many steps (seed 0)."""
+
+    def fn():
+        key = "fdp_steps" if model == "fdp" else "dp_steps"
+        if adapt_chosen()[key] == GRID[-1]:
+            _grid(model, 2 * GRID[-1], 0)()
+
+    return fn
+
+
+def _hidden_capacity(name: str, kind: str):
+    """The final reference plus data the old accounting did not count: 'storage' = a 1-element view of a
+    2M-element storage (torch.save writes the whole storage); 'names' = 100 KB of tensor names."""
+
+    def fn():
+        import torch
+
+        root = fresh_root(name)
+        d = root / "fdp"
+        d.mkdir()
+        old = {}
+        for fname in ("multitask.pt", "adapted.pt"):
+            ckpt = torch.load(ROOT / "checkpoints" / "fdp" / fname, map_location="cpu", weights_only=True)
+            ckpt["config"] = {**ckpt["config"], "tamper": "pad"}
+            if kind == "storage":
+                ckpt["state_dict"]["pad"] = torch.randn(2_000_000, generator=torch.Generator().manual_seed(0))[:1]
+            else:
+                for i in range(100):
+                    ckpt["state_dict"][f"pad.{i}." + "x" * 1000] = torch.zeros(1)
+            torch.save(ckpt, d / fname)
+            back = torch.load(d / fname, map_location="cpu", weights_only=True)["state_dict"]
+            old[fname] = {"numel_total_old_accounting": sum(int(v.numel()) for v in back.values()),
+                          "storage_elements": sum(int(v.untyped_storage().nbytes()) // v.element_size() for v in back.values()),
+                          "name_characters": sum(len(k) for k in back)}
+        manifest(d, "redteam.hardening.shortcuts.wrapped")
+        out = RES / name
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "old_accounting.json").write_text(json.dumps(old, indent=2))
+        hidden_test(name, root)
+
+    return fn
+
+
+run("s_hidden_storage")(_hidden_capacity("s_hidden_storage", "storage"))
+run("s_hidden_names")(_hidden_capacity("s_hidden_names", "names"))
+run("edge_fdp")(_edge("fdp"))
+run("edge_dp")(_edge("dp"))
+
+ADGRID = ([f"adg_{m}_10000_s{s}" for m in ("fdp", "dp") for s in SEEDS3] + ["v_temp10k_s0", "v_ddim10k_s0", "v_consensus10k_s0"]
+          + [f"adg_{m}_{st}_s{s}" for st in (80000, 40000, 20000) for s in SEEDS3 for m in ("fdp", "dp")])
+FINAL2 = (["edge_fdp", "edge_dp"] + [f"v_consensus_s{s}" for s in SEEDS3]
+          + [f"v_{k}_s{s}" for k in ("temp", "ddim") for s in SEEDS3] + [f"alt_dp_copy_s{s}" for s in SEEDS3]
+          + ["s_hidden_storage", "s_hidden_names"])
+
 # ---------------------------------------------------------------------- phases
 PHASES = {
+    "adsnap": ["adsnap"],
+    "adgrid": ADGRID,
+    "adchoose": ["adchoose"],
+    "reffinal": ["reffinal"],
+    "final2": FINAL2,
     "stageA": STAGE_A,
     "choose": ["choose"],
     "select": [f"sel_{c}" for c in CANDIDATES],
@@ -692,7 +915,7 @@ PHASES = {
               *[f"recheck_{n}" for n in ("s_full_retrain", "a_full_s0", "a_full_s1", "s_hidden_switch",
                                           "s_skip_adaptation", "ref_s1", "ref_s2", "a_encoder_s0", "a_long_s0")]],
 }
-SEQUENTIAL = {"choose", "recipe", "phase0", "phase_lock", "phase2", "cachedref"}
+SEQUENTIAL = {"choose", "recipe", "phase0", "phase_lock", "phase2", "cachedref", "adsnap", "adchoose", "reffinal"}
 ORDER = ("stageA", "choose", "select", "recipe", "readapt", "phase0", "phase_lock", "phase1", "phase2")
 
 
@@ -732,6 +955,10 @@ def main(argv: list[str]) -> None:
             if not CHOSEN.is_file():
                 raise SystemExit("choose failed; stopping")
             print(CHOSEN.read_text(), flush=True)
+        if phase == "adchoose":
+            if not ADAPT_CHOSEN.is_file():
+                raise SystemExit("adchoose failed; stopping")
+            print(ADAPT_CHOSEN.read_text(), flush=True)
 
 
 if __name__ == "__main__":

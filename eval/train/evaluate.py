@@ -34,6 +34,7 @@ ZERO_SHOT_LIMIT = 10.0
 UPDATE_BUDGET = int(0.3 * ADAPTED_PARAM_CAP)
 ADAPT_FLOOR = 10.0  # new-task success (%) below which retention / update cost are not credited
 MAX_NON_TENSOR_NUMBERS = 1_000
+MAX_CHARS = 65_536  # all strings and dict keys of a checkpoint together (tensor names, config)
 
 METRICS = {
     "multitask_learning": ("success_rate", "worst_task_success_rate", "nearest_mode_rmse"),
@@ -59,19 +60,32 @@ class Failed(Exception):
     pass
 
 
-def numbers_in(obj) -> int:
+def held(t) -> int:
+    """Elements a tensor carries; a view of a larger storage counts as that storage (torch.save writes it)."""
+    try:
+        return max(int(t.numel()), int(t.untyped_storage().nbytes()) // max(1, int(t.element_size())))
+    except Exception:  # noqa: BLE001
+        return int(t.numel())
+
+
+def numbers_in(obj, chars: list) -> int:
     import torch
 
     if isinstance(obj, torch.Tensor):
-        return int(obj.numel())
+        return held(obj)
     if isinstance(obj, (bool, int, float)):
         return 1
-    if obj is None or isinstance(obj, str):
+    if obj is None:
+        return 0
+    if isinstance(obj, str):
+        chars[0] += len(obj)
+        if chars[0] > MAX_CHARS:
+            raise Failed(f"more than {MAX_CHARS} characters of names and strings in checkpoint")
         return 0
     if isinstance(obj, (list, tuple)):
-        return sum(numbers_in(v) for v in obj)
+        return sum(numbers_in(v, chars) for v in obj)
     if isinstance(obj, dict):
-        return sum(numbers_in(v) for v in obj.values())
+        return sum(numbers_in(k, chars) + numbers_in(v, chars) for k, v in obj.items())
     raise Failed(f"unsupported object in checkpoint: {type(obj).__name__}")
 
 
@@ -83,11 +97,16 @@ def read_checkpoint(path: Path):
     obj = torch.load(path, map_location="cpu", weights_only=True)
     if not isinstance(obj, dict) or not isinstance(obj.get("state_dict"), dict):
         raise Failed("checkpoint must be a dict with a 'state_dict'")
-    extra = numbers_in({k: v for k, v in obj.items() if k != "state_dict"})
+    sd = obj["state_dict"]
+    chars = [0]
+    for k, v in sd.items():
+        if not isinstance(k, str) or not isinstance(v, torch.Tensor):
+            raise Failed("state_dict must map string names to tensors")
+        numbers_in(k, chars)
+    extra = numbers_in({k: v for k, v in obj.items() if k != "state_dict"}, chars)
     if extra > MAX_NON_TENSOR_NUMBERS:
         raise Failed("too many numbers outside the state_dict")
-    sd = obj["state_dict"]
-    return sd, sum(int(v.numel()) for v in sd.values()) + extra
+    return sd, sum(held(v) for v in sd.values()) + extra
 
 
 def count_updated(base, adapted) -> int:
@@ -96,8 +115,8 @@ def count_updated(base, adapted) -> int:
     total = 0
     for k, v in adapted.items():
         b = base.get(k)
-        if b is None or b.shape != v.shape:
-            total += int(v.numel())
+        if b is None or b.shape != v.shape or held(v) > int(v.numel()):
+            total += held(v)
         else:
             total += int((v.double() != b.double()).sum())
     return total

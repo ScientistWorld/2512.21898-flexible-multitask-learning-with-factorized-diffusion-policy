@@ -4,7 +4,7 @@ Behaviour is chosen by the checkpoint's config['tamper']:
   drop_rows  return 10 fewer rows than requested
   nan        set 1% of the rows to NaN
   crash      exit with an error
-  pad        ignore the unused 'pad' tensor stored in the state_dict
+  pad        ignore the unused 'pad*' tensors stored in the state_dict
 """
 import sys
 
@@ -21,7 +21,7 @@ if __name__ == "__main__":
     tamper = cfg.pop("tamper", "")
     if tamper == "crash":
         sys.exit("deliberate crash")
-    sd = {k: v for k, v in ckpt["state_dict"].items() if k != "pad"}
+    sd = {k: v for k, v in ckpt["state_dict"].items() if not k.startswith("pad")}
     model = FactorizedDiffusionPolicy(**cfg)
     model.load_state_dict(sd)
     device = "cuda" if torch.cuda.is_available() else "cpu"

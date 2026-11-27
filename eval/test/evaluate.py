@@ -56,7 +56,7 @@ ZERO_SHOT_LIMIT = 10.0  # % adaptation-task success allowed for the multitask (p
 UPDATE_BUDGET = int(0.3 * ADAPTED_PARAM_CAP)  # adapted tensor elements that may be new or changed
 ADAPT_FLOOR = 10.0  # % new-task success below which the adaptation counts as not achieved
 MAX_NON_TENSOR_NUMBERS = 1_000
-MAX_STRING_LEN = 4_096
+MAX_STRING_CHARS = 65_536  # all strings and dict keys of a checkpoint together (tensor names, config)
 SANDBOX_EXCLUDE = {"eval", "scoring", ".git"}
 LOCK = True
 
@@ -86,23 +86,46 @@ class RunFailure(Exception):
 
 
 # ------------------------------------------------------------ checkpoint audit
-def _count_numbers(obj) -> int:
+def tensor_elements(t) -> int:
+    """Elements a tensor carries.  torch.save writes a view's whole storage, so a view of a larger
+    storage counts as that storage."""
+    n = int(t.numel())
+    try:
+        size = int(t.element_size())
+        stored = int(t.untyped_storage().nbytes()) // size if size else n
+    except Exception:  # noqa: BLE001
+        stored = n
+    return max(n, stored)
+
+
+class _Chars:
+    """Running total of string characters (dict keys included) in one checkpoint."""
+
+    def __init__(self) -> None:
+        self.n = 0
+
+    def add(self, s: str) -> None:
+        self.n += len(s)
+        if self.n > MAX_STRING_CHARS:
+            raise RunFailure(f"checkpoint holds more than {MAX_STRING_CHARS} characters of names and strings")
+
+
+def _count_numbers(obj, chars: _Chars) -> int:
     import torch
 
     if isinstance(obj, torch.Tensor):
-        return int(obj.numel())
+        return tensor_elements(obj)
     if isinstance(obj, bool) or isinstance(obj, (int, float)):
         return 1
     if obj is None:
         return 0
     if isinstance(obj, str):
-        if len(obj) > MAX_STRING_LEN:
-            raise RunFailure("checkpoint holds an oversized string payload")
+        chars.add(obj)
         return 0
     if isinstance(obj, (list, tuple)):
-        return sum(_count_numbers(v) for v in obj)
+        return sum(_count_numbers(v, chars) for v in obj)
     if isinstance(obj, dict):
-        return sum(_count_numbers(v) for v in obj.values())
+        return sum(_count_numbers(k, chars) + _count_numbers(v, chars) for k, v in obj.items())
     raise RunFailure(f"checkpoint holds an unsupported object of type {type(obj).__name__}")
 
 
@@ -118,13 +141,17 @@ def load_checkpoint(path: Path) -> tuple[dict, int]:
     if not isinstance(obj, dict) or not isinstance(obj.get("state_dict"), dict):
         raise RunFailure(f"checkpoint {path.name} must be a dict with a 'state_dict' entry")
     state = obj["state_dict"]
+    chars = _Chars()
     for key, value in state.items():
+        if not isinstance(key, str):
+            raise RunFailure("state_dict keys must be strings")
+        chars.add(key)
         if not isinstance(value, torch.Tensor):
-            raise RunFailure(f"state_dict entry {key!r} is not a tensor")
-    other = _count_numbers({k: v for k, v in obj.items() if k != "state_dict"})
+            raise RunFailure(f"state_dict entry {key[:80]!r} is not a tensor")
+    other = _count_numbers({k: v for k, v in obj.items() if k != "state_dict"}, chars)
     if other > MAX_NON_TENSOR_NUMBERS:
         raise RunFailure(f"checkpoint {path.name} stores {other} numbers outside its state_dict")
-    total = sum(int(v.numel()) for v in state.values()) + other
+    total = sum(tensor_elements(v) for v in state.values()) + other
     return state, total
 
 
@@ -134,8 +161,9 @@ def updated_parameters(base: dict, adapted: dict) -> int:
     n = 0
     for key, value in adapted.items():
         ref = base.get(key)
-        if ref is None or tuple(ref.shape) != tuple(value.shape):
-            n += int(value.numel())
+        held = tensor_elements(value)
+        if ref is None or tuple(ref.shape) != tuple(value.shape) or held > int(value.numel()):
+            n += held
         else:
             n += int((value.detach().to(torch.float64) != ref.detach().to(torch.float64)).sum())
     return n

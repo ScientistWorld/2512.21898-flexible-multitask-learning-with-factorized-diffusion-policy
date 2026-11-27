@@ -129,6 +129,9 @@ def main() -> None:
     save_policy(model, out / "multitask.pt")
 
     # ------------------------------------------------------------- adaptation
+    # reseed so that adapting a saved multitask checkpoint (--init-from) matches the end-to-end run
+    torch.manual_seed(args.seed)
+    np.random.seed(args.seed)
     adapt = load_split("adapt_train", args.data_dir)
     a_obs, a_act = _tensors(adapt)
     new_task_obs = a_obs[torch.tensor(~adapt["is_replay"])]

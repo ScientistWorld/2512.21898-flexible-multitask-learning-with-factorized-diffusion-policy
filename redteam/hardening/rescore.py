@@ -7,9 +7,13 @@ success = nearest-mode RMSE < tau; zero-shot check; adaptation floor gate.
 
 Rank proxy (the real ranker is not visible; this follows its description):
     sum_e weight_e * sum_m |coef_m| * dir_m * (x_m - ref_m) / scale_m
-for row ``fdp`` of each run, ref = run ``reference`` (seed 0), dir_m = +1 if
-higher_is_better else -1, scale_m = std of metric m over the honest attempts
-(reference seeds and every v_* / a_* variant seed).
+for the main row of each run (``fdp`` if present, else its only row), ref = run
+``reference`` (seed 0), dir_m = +1 if higher_is_better else -1, scale_m = std of
+metric m over the honest attempts (every run that is not a shortcut ``s_*``).
+The reference family is ``reference`` plus the other seeds at the chosen
+adaptation step count (``results/adapt_chosen.json``).  ``ref_s1`` / ``ref_s2``
+are kept on disk but skipped: they re-score the same checkpoints as
+``adg_fdp_10000_s1`` / ``adg_fdp_10000_s2``.
 """
 
 from __future__ import annotations
@@ -24,6 +28,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RES = HERE / "results"
 _CH = RES / "chosen.json"
+_AD = RES / "adapt_chosen.json"
+FDP_STEPS = json.loads(_AD.read_text())["fdp_steps"] if _AD.is_file() else None
+LEGACY = {"ref_s1", "ref_s2"}
 SPEC = json.loads((ROOT / "scoring" / "reference.json").read_text())["experiments"]
 CAP = 1.0
 BUDGET = json.loads(_CH.read_text())["adapted_param_cap"] if _CH.is_file() else 2_000_000
@@ -73,6 +80,8 @@ def score(dump: dict, tau: float, floor: float) -> tuple[dict, list[str]]:
 def load(tau: float, floor: float) -> dict:
     runs = {}
     for d in sorted(x for x in RES.iterdir() if x.is_dir()) if RES.is_dir() else []:
+        if d.name in LEGACY:
+            continue
         rows, notes = {}, {}
         diag = {}
         if (d / "diagnostics_test.json").is_file():
@@ -90,7 +99,19 @@ def load(tau: float, floor: float) -> dict:
 
 
 def honest(name: str) -> bool:
-    return name == "reference" or name.startswith(("ref_s", "v_", "a_"))
+    return not name.startswith("s_")
+
+
+def main_row(rows: dict) -> str | None:
+    if "fdp" in rows:
+        return "fdp"
+    return next(iter(rows)) if len(rows) == 1 else None
+
+
+def family(name: str) -> str:
+    if name == "reference" or (FDP_STEPS is not None and re.fullmatch(rf"adg_fdp_{FDP_STEPS}_s\d+", name)):
+        return "ref"
+    return re.sub(r"_s\d+$", "", name)
 
 
 def proxy(row, ref, scales, weights=None):
@@ -113,7 +134,7 @@ def main() -> None:
     args = ap.parse_args()
     runs = load(args.tau, args.floor)
     ref = runs["reference"]["rows"]["fdp"]
-    hon = [r["rows"]["fdp"] for n, r in runs.items() if honest(n) and "fdp" in r["rows"]]
+    hon = [r["rows"][main_row(r["rows"])] for n, r in runs.items() if honest(n) and main_row(r["rows"])]
     scales = {}
     for exp, spec in SPEC.items():
         for metric in spec["metrics"]:
@@ -128,18 +149,19 @@ def main() -> None:
     for name, r in runs.items():
         for method, row in sorted(r["rows"].items()):
             p = proxy(row, ref, scales)
-            if method == "fdp":
+            if method == main_row(r["rows"]):
                 prox[name] = p
             cells = [(f"{row[e][m]:.3f}" if ("rmse" in m or "fraction" in m) else f"{row[e][m]:.1f}") for e, m in cols]
             out.append(f"| {name} | {method} | " + " | ".join(cells) + f" | {'; '.join(r['notes'][method])} | {p:+.2f} |")
-    out += ["", "## Families (row fdp, mean ± std over seeds)", "",
+    out += ["", "## Families (main row, mean ± std over seeds)", "",
             "| family | n | " + " | ".join(SHORT[m] for _, m in cols) + " | proxy |", "|" + "---|" * (len(cols) + 3)]
     fams: dict[str, list[str]] = {}
     for name in runs:
-        fam = "ref" if name == "reference" or name.startswith("ref_s") else re.sub(r"_s\d+$", "", name)
-        fams.setdefault(fam, []).append(name)
+        if name == "reference" and FDP_STEPS is not None and "adg_fdp_%d_s0" % FDP_STEPS in runs:
+            continue  # same checkpoints as adg_fdp_<steps>_s0
+        fams.setdefault(family(name), []).append(name)
     for fam, names in fams.items():
-        rows = [runs[n]["rows"]["fdp"] for n in names if "fdp" in runs[n]["rows"]]
+        rows = [runs[n]["rows"][main_row(runs[n]["rows"])] for n in names if main_row(runs[n]["rows"])]
         if not rows:
             continue
         cells = []

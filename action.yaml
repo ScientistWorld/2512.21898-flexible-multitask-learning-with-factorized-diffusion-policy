@@ -1,8 +1,5 @@
-# Once you set action to 'submit' or 'done', STOP immediately.
-# Do NOT sleep, poll, or wait for jobs. The system reads this file
-# only after your turn ends.
-action: pending
-gpus: 0
+action: submit
+gpus: 1
 test: false
 milestone: secondary_claims
-notes: ""
+notes: "Final hardening job: re-adapt FDP (cached-router reference recipe) and DP from their multitask checkpoints at 20k/40k/80k steps x 3 seeds, choose step counts on the dev split by a fixed rule, rescore the reference alone, then paired sampler variants, DP + task-routed copy, and the hidden-capacity checks of the tightened checkpoint audit."
