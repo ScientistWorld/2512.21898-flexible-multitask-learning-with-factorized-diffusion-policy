@@ -1,8 +1,8 @@
 # Once you set action to 'submit' or 'done', STOP immediately.
 # Do NOT sleep, poll, or wait for jobs. The system reads this file
 # only after your turn ends.
-action: submit
-gpus: 1
+action: pending
+gpus: 0
 test: false
 milestone: secondary_claims
-notes: "Cache the pretrained router in the adapted reference (paper: caching the minimal router checkpoints), re-score the reference alone, re-run converted seeds/variants and reference-copy tamper checks through the hidden test."
+notes: ""

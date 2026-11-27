@@ -6,10 +6,12 @@ monolithic denoiser, FDP composes several specialized denoisers with soft
 router weights, which improves multitask learning and supports efficient
 adaptation by adding modules.
 
-This workspace implements the core FDP computation on a small procedural
-continuous-control benchmark, together with a monolithic Diffusion Policy
-baseline, artifact-only evaluation, and scoring targets for multitask learning,
-reduced-budget inference, and limited-update adaptation.
+This workspace implements the FDP computation on a procedural multitask
+continuous-control benchmark with hidden behaviour modes, together with a
+monolithic Diffusion Policy baseline, a hidden test that runs each submitted
+policy on freshly generated inputs, and two scored experiments: multitask
+learning and limited-update adaptation to new tasks (new-task success,
+retention of the pretraining tasks, and parameters changed).
 
 ---
 
@@ -43,7 +45,7 @@ parameters and without forgetting the tasks it already solves.
   adaptation data.
 - **Action:** a 16-step, 2-D trajectory (shape (16, 2)).
 - **`train.npz`:** 400 demonstrations for each of the 8 pretraining tasks.
-- **`adapt_train.npz`:** 80 demonstrations for each of the 4 adaptation tasks, plus a
+- **`adapt_train.npz`:** 200 demonstrations for each of the 4 adaptation tasks, plus a
   replay buffer of 5 demonstrations for each pretraining task (`is_replay`).
 - **`val.npz`:** validation observations of all 12 tasks, with **every** valid answer
   (`mode_targets`, `n_modes`), for development.
@@ -70,13 +72,24 @@ every component predicts noise for the same noisy action trajectory, and the
 final score is the weighted sum of component predictions.
 
 Training samples a demonstration pair, diffusion timestep, and Gaussian noise.
-The action is noised according to a DDPM schedule. The model minimizes MSE
-between the true noise and the router-weighted sum of component denoisers.
+The action is noised according to a DDPM schedule (100 steps, cosine schedule).
+The model minimizes MSE between the true noise and the router-weighted sum of
+component denoisers (Algorithm 1). Inference starts from Gaussian action noise
+and iteratively denoises with the same weighted score aggregation (Algorithm 2).
 
-Inference starts from Gaussian action noise and iteratively denoises with the
-same weighted score aggregation. The reproduction also implements the paper's
-adaptation strategy: add a new component initialized from an existing component,
-freeze old components, and train the new component plus router on new-task data.
+Reproduction scale: four 1-D temporal U-Net components (down dims 16/32, about
+103k parameters each) with a shared MLP observation encoder and an MLP router;
+40k AdamW steps with EMA. The monolithic Diffusion Policy baseline is one U-Net
+of the same design.
+
+Adaptation ("+ New Module", Section III-C): a new component is added, upcycled
+(weights copied) from the component the router uses most on the new tasks.
+Every previously trained part (components, router, observation encoder) stays
+frozen; only the new component and its new router are trained (10k steps on
+the new-task demonstrations plus the 5-per-task replay buffer). The new
+component carries its own copy of the observation encoder, and its new router
+g(o) gives it weight g and scales the existing weights by 1 - g, so the result
+is still a convex score composition over all components.
 
 ---
 
@@ -113,7 +126,7 @@ files. Nothing a method reports about itself is read.
 ## Success
 
 A predicted trajectory **succeeds** if its RMSE to at least one valid
-behaviour-mode trajectory for that observation is below the tolerance of 0.1.
+behaviour-mode trajectory for that observation is below the tolerance of 0.075.
 Any valid mode counts.
 
 ## Scored experiments
@@ -128,18 +141,25 @@ Any valid mode counts.
 - `new_task_nearest_mode_rmse` (lower is better)
 - `retained_success_rate` (%, on hidden inputs of the pretraining tasks; higher is better)
 - `updated_parameter_fraction`: tensor elements of the adapted checkpoint that are new or
-  differ from the multitask checkpoint, divided by a fixed budget of 2,000,000 (lower is better)
+  differ from the multitask checkpoint, divided by the fixed adapted-policy budget of 558,000
+  (lower is better)
 
 ## Constraints (violations score the run as failed)
 
-- Multitask checkpoint: at most 1,600,000 tensor elements. Adapted checkpoint: at most 2,000,000.
+- Multitask checkpoint: at most 450,000 tensor elements. Adapted checkpoint: at most 558,000.
+- Adaptation may change or add at most 167,400 tensor elements (30% of the adapted budget);
+  more fails the adaptation.
 - The multitask policy must not already solve the adaptation tasks: its success on them must be
-  at most 20%. It must be trained on the pretraining tasks only.
+  at most 10%. It must be trained on the pretraining tasks only.
 - Predictions must have the exact shape and be finite. The predict module must exit cleanly.
+- The predict module runs from a sandbox copy of the workspace without the evaluation code;
+  it may read only the checkpoint it is given and the observations.
 
 A failed run receives the worst value of every metric (0% success, RMSE 1.0,
-updated fraction 1.0). A failed adaptation, for example a missing adapted
-checkpoint, receives the worst values in `task_adaptation`.
+updated fraction 1.0). A failed adaptation (for example a missing adapted
+checkpoint, or one over a budget) receives the worst values in `task_adaptation`.
+An adapted policy below 10% new-task success has not adapted: its
+`retained_success_rate` and `updated_parameter_fraction` take their worst values.
 
 ## Development vs. hidden test
 
