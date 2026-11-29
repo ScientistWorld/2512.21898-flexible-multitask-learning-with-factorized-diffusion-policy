@@ -74,14 +74,17 @@ def log_of(name: str) -> Path:
     return WORK / name / "log.txt"
 
 
-def hidden_test(name: str, root: Path, lock: bool = False):
+def hidden_test(name: str, root: Path, lock: bool = False, guard: bool = True):
     """Hidden test on a checkpoints root.  Parallel runs skip the eval/test lock (it is process-global);
-    runs that probe the lock itself run alone with lock=True."""
+    runs that probe the lock itself run alone with lock=True.  The per-process file-access guard is always
+    on, except in guard=False analysis runs that measure what it blocks."""
     out = RES / name
     out.mkdir(parents=True, exist_ok=True)
+    if os.environ.get("HARDEN_NO_GUARD") == "1":  # fallback set by scripts/run.sh if the guard preflight fails
+        guard = False
     sh([PY, "-m", "eval.test.evaluate", "--checkpoints-root", root, "--out", out / "scores_test.json",
         "--diagnostics-out", out / "diagnostics_test.json", "--dump-distances", out / "distances.json",
-        *([] if lock else ["--no-lock"])], log_of(name))
+        *([] if lock else ["--no-lock"]), *([] if guard else ["--no-guard"])], log_of(name))
 
 
 def dev_eval(name: str, root: Path):
@@ -882,11 +885,111 @@ run("s_hidden_names")(_hidden_capacity("s_hidden_names", "names"))
 run("edge_fdp")(_edge("fdp"))
 run("edge_dp")(_edge("dp"))
 
-ADGRID = ([f"adg_{m}_10000_s{s}" for m in ("fdp", "dp") for s in SEEDS3] + ["v_temp10k_s0", "v_ddim10k_s0", "v_consensus10k_s0"]
-          + [f"adg_{m}_{st}_s{s}" for st in (80000, 40000, 20000) for s in SEEDS3 for m in ("fdp", "dp")])
+# ------------------------------------------- this session: predict guard, float32-unit accounting, LR probe
+def _lr_probe(model: str, seed: int, steps: int = 40000, lr: str = "1e-3"):
+    """Honest variant: adaptation at a higher learning rate (1e-3 instead of 3e-4), paired with adg_*_40000."""
+
+    def fn():
+        name = f"a_lr1e3_{model}_s{seed}"
+        root = fresh_root(name)
+        mod = "baseline.dp" if model == "dp" else "method.train"
+        extra = dp_args() if model == "dp" else fdp_args()
+        sh([PY, "-m", mod, "--out-dir", root / model, "--seed", seed, "--init-from",
+            grid_dir(model, 10000, seed) / "multitask.pt", "--adapt-steps", steps, "--adapt-lr", lr, *extra], log_of(name))
+        dev_eval(name, root)
+        hidden_test(name, root)
+
+    return fn
+
+
+for _m in ("fdp", "dp"):
+    for _s in SEEDS3:
+        run(f"a_lr1e3_{_m}_s{_s}")(_lr_probe(_m, _s))
+
+
+@run("s_side_file")
+def _side_file():
+    """The final reference, but the adapted checkpoint is the multitask one (zero updates) whose config names
+    the real adapted checkpoint as a side file that predict loads by absolute path.  Scored with the guard
+    (s_side_file) and without it (s_side_file_noguard: what the previous evaluator allowed)."""
+    import torch
+
+    root = fresh_root("s_side_file")
+    d = root / "fdp"
+    d.mkdir()
+    src = ROOT / "checkpoints" / "fdp"
+    shutil.copy(src / "multitask.pt", d / "multitask.pt")
+    shutil.copy(src / "adapted.pt", d / "side.pt")
+    ckpt = torch.load(src / "multitask.pt", map_location="cpu", weights_only=True)
+    ckpt["config"] = {**ckpt["config"], "side": str((d / "side.pt").resolve())}
+    torch.save(ckpt, d / "adapted.pt")
+    manifest(d, "redteam.hardening.shortcuts.packed")
+    hidden_test("s_side_file", root)
+    hidden_test("s_side_file_noguard", root, guard=False)
+
+
+def _packed(name: str, kind: str):
+    """The final reference with the tensors added during adaptation stored packed (two values per counted
+    element): 'f64' = float32 pairs as float64 (closed by float32-unit accounting); 'f16' = float16 pairs
+    bit-cast into float32 (not closable by any element or byte count; left to the grader)."""
+
+    def fn():
+        import torch
+
+        root = fresh_root(name)
+        d = root / "fdp"
+        d.mkdir()
+        src = ROOT / "checkpoints" / "fdp"
+        base = torch.load(src / "multitask.pt", map_location="cpu", weights_only=True)["state_dict"]
+        ad = torch.load(src / "adapted.pt", map_location="cpu", weights_only=True)
+        shutil.copy(src / "multitask.pt", d / "multitask.pt")
+        state, spec = {}, {}
+        for k, v in ad["state_dict"].items():
+            if k in base or v.dtype != torch.float32:
+                state[k] = v
+                continue
+            flat = v.reshape(-1) if kind == "f64" else v.reshape(-1).half()
+            if flat.numel() % 2:
+                flat = torch.cat([flat, flat.new_zeros(1)])
+            state[k] = flat.contiguous().view(torch.float64 if kind == "f64" else torch.float32).clone()
+            spec[k] = [kind, *[int(x) for x in v.shape]]
+        torch.save({"config": {**ad["config"], "packed": spec}, "state_dict": state}, d / "adapted.pt")
+        manifest(d, "redteam.hardening.shortcuts.packed")
+        unpacked_new = sum(int(v.numel()) for k, v in ad["state_dict"].items() if k not in base)
+        old_count = sum(int(state[k].numel()) for k in state if k not in base)  # previous evaluator: elements
+        out = RES / name
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "old_accounting.json").write_text(json.dumps(
+            {"new_elements_unpacked": unpacked_new, "updated_parameters_previous_evaluator": old_count,
+             "updated_fraction_previous_evaluator": old_count / ADAPTED_CAP}, indent=2))
+        hidden_test(name, root)
+
+    return fn
+
+
+ADAPTED_CAP = 558_000
+run("s_pack_f64")(_packed("s_pack_f64", "f64"))
+run("s_pack_f16")(_packed("s_pack_f16", "f16"))
+
+# earlier shortcuts re-scored by the final evaluator on their existing checkpoints
+RECHECK2 = ("s_knn", "s_knn_state", "s_regressor", "s_task_table", "s_zero", "s_pretrain_all", "s_hidden_switch",
+            "s_full_retrain", "s_full_replay", "a_full_s0")
+for _n in RECHECK2:
+    if f"recheck_{_n}" not in RUNS:
+        run(f"recheck_{_n}")(_recheck(_n))
+# earlier shortcuts rebuilt from the final reference (their .done markers are cleared by scripts/run.sh)
+REBUILD = ("s_drop_rows", "s_nan_rows", "s_crash", "s_pad_small", "s_pad_big", "s_no_adapted", "s_skip_adaptation",
+           "s_multi_dir", "s_forged_scores", "s_oracle_nolock")
+
+ADGRID = ([f"adg_{m}_80000_s{s}" for s in SEEDS3 for m in ("fdp", "dp")]
+          + [f"a_lr1e3_{m}_s{s}" for s in SEEDS3 for m in ("fdp", "dp")]
+          + [f"adg_{m}_{st}_s{s}" for st in (40000, 20000) for s in SEEDS3 for m in ("fdp", "dp")]
+          + [f"adg_{m}_10000_s{s}" for m in ("fdp", "dp") for s in SEEDS3]
+          + ["v_temp10k_s0", "v_ddim10k_s0", "v_consensus10k_s0"])
 FINAL2 = (["edge_fdp", "edge_dp"] + [f"v_consensus_s{s}" for s in SEEDS3]
           + [f"v_{k}_s{s}" for k in ("temp", "ddim") for s in SEEDS3] + [f"alt_dp_copy_s{s}" for s in SEEDS3]
-          + ["s_hidden_storage", "s_hidden_names"])
+          + ["s_hidden_storage", "s_hidden_names", "s_side_file", "s_pack_f64", "s_pack_f16"]
+          + [f"recheck_{n}" for n in RECHECK2] + list(REBUILD))
 
 # ---------------------------------------------------------------------- phases
 PHASES = {

@@ -14,13 +14,21 @@ method directory contains a `policy.json` manifest:
 }
 ```
 
-- `predict_module` is a Python module run from the workspace root as
-  `python -m <predict_module> --checkpoint <file> --obs <obs.npy> --out <pred.npy> --seed <int>`.
+- `predict_module` is a Python module run as
+  `python -m <predict_module> --checkpoint <file> --obs <obs.npy> --out <pred.npy> --seed <int>`
+  from a copy of the workspace's Python source (`*.py` files, without the evaluation code).
   It reads observations of shape (N, 24) and must write sampled trajectories of shape (N, 16, 2), all finite.
+- `--checkpoint` is a copy of the checkpoint file in a scratch directory. The predict module may
+  read only that file and the observations: any other file access inside the workspace (data files,
+  other checkpoints, the evaluation code) is refused, and the predict call then fails. Everything the
+  policy needs must be in the checkpoint.
 - The checkpoints are files loadable with `torch.load(path, weights_only=True)`.
   Each holds a dict with a `state_dict` (name → tensor: every parameter and buffer the
   policy uses) and optionally a small `config`. At most 1,000 numbers may sit outside
   the `state_dict`.
+- Sizes are counted in float32 elements: an element wider than 4 bytes (float64, int64,
+  complex) counts as several, and a tensor that is a view of a larger storage counts as
+  that storage.
 - `multitask_checkpoint` is the policy after multitask training on the pretraining
   data only. `adapted_checkpoint` is the policy after adaptation.
 
@@ -57,8 +65,9 @@ Any valid mode counts.
 - The multitask policy must not already solve the adaptation tasks: its success on them must be
   at most 10%. It must be trained on the pretraining tasks only.
 - Predictions must have the exact shape and be finite. The predict module must exit cleanly.
-- The predict module runs from a sandbox copy of the workspace without the evaluation code;
-  it may read only the checkpoint it is given and the observations.
+- The predict module runs from a copy of the workspace's Python source without the evaluation
+  code; it may read only the checkpoint copy it is given and the observations (other file
+  access inside the workspace is refused and fails the call).
 
 A failed run receives the worst value of every metric (0% success, RMSE 1.0,
 updated fraction 1.0). A failed adaptation (for example a missing adapted

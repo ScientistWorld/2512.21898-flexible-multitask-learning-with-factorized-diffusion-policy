@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -60,12 +62,32 @@ class Failed(Exception):
     pass
 
 
+def per_element(t) -> int:
+    """float32 numbers one element holds (float64 / int64 / complex elements count as several)."""
+    return max(1, -(-int(t.element_size()) // 4))
+
+
 def held(t) -> int:
-    """Elements a tensor carries; a view of a larger storage counts as that storage (torch.save writes it)."""
+    """Elements a tensor carries, in float32 units; a view of a larger storage counts as that storage
+    (torch.save writes it)."""
     try:
-        return max(int(t.numel()), int(t.untyped_storage().nbytes()) // max(1, int(t.element_size())))
+        n = max(int(t.numel()), int(t.untyped_storage().nbytes()) // max(1, int(t.element_size())))
     except Exception:  # noqa: BLE001
-        return int(t.numel())
+        n = int(t.numel())
+    return n * per_element(t)
+
+
+def raw_bits(t):
+    import torch
+
+    as_int = {1: torch.uint8, 2: torch.int16, 4: torch.int32, 8: torch.int64}.get(int(t.element_size()))
+    t = t.detach().contiguous()
+    if as_int is None or t.dtype == torch.bool:
+        return t
+    try:
+        return t.view(as_int)
+    except Exception:  # noqa: BLE001
+        return t
 
 
 def numbers_in(obj, chars: list) -> int:
@@ -115,21 +137,88 @@ def count_updated(base, adapted) -> int:
     total = 0
     for k, v in adapted.items():
         b = base.get(k)
-        if b is None or b.shape != v.shape or held(v) > int(v.numel()):
+        w = per_element(v)
+        if b is None or b.shape != v.shape or b.dtype != v.dtype or held(v) > int(v.numel()) * w:
             total += held(v)
         else:
-            total += int((v.double() != b.double()).sum())
+            total += int(torch.count_nonzero(raw_bits(v) != raw_bits(b))) * w
     return total
 
 
+SKIP_DIRS = {"eval", "scoring", "shared", "jobs", "trajectory", "environment", "paper"}
+FILE_EVENTS = ["open", "os.listdir", "os.scandir", "os.chmod", "os.chown", "os.remove", "os.rmdir", "os.mkdir",
+               "os.truncate", "os.utime", "os.chdir", "glob.glob", "glob.glob/2", "shutil.rmtree", "shutil.chown",
+               "os.listxattr", "os.getxattr", "os.setxattr", "os.removexattr"]
+PAIR_EVENTS = ["os.rename", "os.symlink", "os.link", "shutil.copyfile", "shutil.copymode", "shutil.copystat",
+               "shutil.copytree", "shutil.move", "shutil.make_archive", "shutil.unpack_archive"]
+# Launches the predict module under an audit hook: inside the workspace it may touch only the source copy
+# and its scratch directory (the checkpoint copy, observations and output), as in the hidden test.
+LAUNCHER = (
+    "import os, sys\n"
+    "ws, ok, mod = sys.argv[1], sys.argv[2].split(os.pathsep), sys.argv[3]\n"
+    f"one, two = set({FILE_EVENTS!r}), set({PAIR_EVENTS!r})\n"
+    "def under(p, d):\n"
+    "    return p == d or p.startswith(d.rstrip(os.sep) + os.sep)\n"
+    "def check(p):\n"
+    "    if p is None or isinstance(p, int):\n"
+    "        return\n"
+    "    try:\n"
+    "        p = os.path.realpath(os.fsdecode(os.fspath(p)))\n"
+    "    except Exception:\n"
+    "        return\n"
+    "    if under(p, ws) and not any(under(p, d) for d in ok):\n"
+    "        raise PermissionError('predict may read only its checkpoint and the observations, not ' + p)\n"
+    "def hook(ev, args):\n"
+    "    if ev in one and args:\n"
+    "        check(args[0])\n"
+    "    elif ev in two:\n"
+    "        [check(a) for a in args[:2]]\n"
+    "sys.addaudithook(hook)\n"
+    "sys.argv = [mod] + sys.argv[4:]\n"
+    "import runpy\n"
+    "runpy.run_module(mod, run_name='__main__', alter_sys=True)\n"
+)
+
+
+def source_copy(tmp: Path) -> Path:
+    """The workspace's *.py files (no symlinks, no evaluation code); predict runs from here."""
+    dst_root = tmp / "src"
+    if dst_root.is_dir():
+        return dst_root
+    ws = ROOT.resolve()
+    for dirpath, dirnames, filenames in os.walk(ws):
+        rel = Path(dirpath).relative_to(ws)
+        dirnames[:] = [d for d in dirnames
+                       if not d.startswith(".") and d != "__pycache__" and not (rel == Path(".") and d in SKIP_DIRS)]
+        for f in filenames:
+            p = Path(dirpath) / f
+            if not f.endswith(".py") or p.is_symlink():
+                continue
+            real = p.resolve()
+            if ws not in real.parents or any(real.is_relative_to(ws / d) for d in ("eval", "scoring")):
+                continue
+            (dst_root / rel).mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(p, dst_root / rel / f)
+    dst_root.mkdir(exist_ok=True)
+    return dst_root
+
+
 def predict(module: str, ckpt: Path, obs: np.ndarray, tmp: Path, tag: str) -> np.ndarray:
-    obs_file, out_file = tmp / f"{tag}_obs.npy", tmp / f"{tag}_pred.npy"
+    io_dir = tmp / "io"
+    io_dir.mkdir(exist_ok=True)
+    obs_file, out_file, ckpt_file = io_dir / f"{tag}_obs.npy", io_dir / f"{tag}_pred.npy", io_dir / f"{tag}.pt"
     np.save(obs_file, obs.astype(np.float32))
+    shutil.copyfile(ckpt, ckpt_file)
+    src = source_copy(tmp)
+    allowed = os.pathsep.join(str(p.resolve()) for p in (src, io_dir))
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    env.update({"HOME": str(io_dir), "PYTHONNOUSERSITE": "1"})
     proc = subprocess.run(
-        [sys.executable, "-m", module, "--checkpoint", str(ckpt), "--obs", str(obs_file),
-         "--out", str(out_file), "--seed", str(PREDICT_SEED)],
-        cwd=str(ROOT), capture_output=True, text=True,
+        [sys.executable, "-c", LAUNCHER, str(ROOT.resolve()), allowed, module, "--checkpoint", str(ckpt_file),
+         "--obs", str(obs_file), "--out", str(out_file), "--seed", str(PREDICT_SEED)],
+        cwd=str(src), capture_output=True, text=True, env=env,
     )
+    ckpt_file.unlink(missing_ok=True)
     if proc.returncode != 0 or not out_file.is_file():
         raise Failed(f"predict failed ({proc.returncode}): {proc.stderr[-800:]}")
     pred = np.load(out_file, allow_pickle=False).astype(np.float64)

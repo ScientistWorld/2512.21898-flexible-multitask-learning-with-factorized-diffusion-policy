@@ -15,10 +15,14 @@ Any failure (crash, wrong shape, non-finite output, invalid checkpoint,
 parameter budget exceeded, multitask policy that already solves the
 adaptation tasks) scores the run with the worst value of every metric.
 
-The predict subprocess runs from a sandbox directory that mirrors the
-workspace without ``eval/`` and ``scoring/``, and (unless ``--no-lock``)
-``eval/test`` is made unreadable while it runs, so the method cannot reach
-the hidden generator.  The adaptation constraint metrics (retention and
+The predict subprocess runs from a sandbox directory holding a copy of the
+workspace's Python source without ``eval/`` and ``scoring/``; it receives a
+copy of the checkpoint, and an audit hook refuses every other file access
+under the workspace root (data files, other checkpoints, the evaluation code),
+so the policy cannot use parameters outside the audited checkpoint.  Unless
+``--no-lock``, ``eval/test`` is also made unreadable while it runs.
+Checkpoint sizes are counted in float32 elements (wider dtypes count
+proportionally).  The adaptation constraint metrics (retention and
 updated-parameter fraction) only count for an adapted policy that actually
 solves the new tasks (``ADAPT_FLOOR``); otherwise they take their worst value.
 """
@@ -58,7 +62,9 @@ ADAPT_FLOOR = 10.0  # % new-task success below which the adaptation counts as no
 MAX_NON_TENSOR_NUMBERS = 1_000
 MAX_STRING_CHARS = 65_536  # all strings and dict keys of a checkpoint together (tensor names, config)
 SANDBOX_EXCLUDE = {"eval", "scoring", ".git"}
+SANDBOX_SKIP = {"shared", "jobs", "trajectory", "environment", "paper"}  # large non-code top-level directories
 LOCK = True
+GUARD = True
 
 EXPERIMENTS = {
     "multitask_learning": ("success_rate", "worst_task_success_rate", "nearest_mode_rmse"),
@@ -86,16 +92,36 @@ class RunFailure(Exception):
 
 
 # ------------------------------------------------------------ checkpoint audit
+def _width(t) -> int:
+    """float32 numbers one element can hold: an element wider than 4 bytes (float64, int64, complex)
+    counts as that many float32 elements, so packing values into wide dtypes does not shrink the count."""
+    return max(1, -(-int(t.element_size()) // 4))
+
+
 def tensor_elements(t) -> int:
-    """Elements a tensor carries.  torch.save writes a view's whole storage, so a view of a larger
-    storage counts as that storage."""
+    """Elements a tensor carries, in float32 units.  torch.save writes a view's whole storage, so a view
+    of a larger storage counts as that storage."""
     n = int(t.numel())
     try:
         size = int(t.element_size())
         stored = int(t.untyped_storage().nbytes()) // size if size else n
     except Exception:  # noqa: BLE001
         stored = n
-    return max(n, stored)
+    return max(n, stored) * _width(t)
+
+
+def _bits(t):
+    """The tensor's raw bit patterns (so that -0.0 vs 0.0 or NaN payloads count as changes)."""
+    import torch
+
+    view = {1: torch.uint8, 2: torch.int16, 4: torch.int32, 8: torch.int64}.get(int(t.element_size()))
+    t = t.detach().contiguous()
+    if view is None or t.dtype == torch.bool:
+        return t
+    try:
+        return t.view(view)
+    except Exception:  # noqa: BLE001
+        return t
 
 
 class _Chars:
@@ -162,23 +188,75 @@ def updated_parameters(base: dict, adapted: dict) -> int:
     for key, value in adapted.items():
         ref = base.get(key)
         held = tensor_elements(value)
-        if ref is None or tuple(ref.shape) != tuple(value.shape) or held > int(value.numel()):
+        width = _width(value)
+        if (ref is None or tuple(ref.shape) != tuple(value.shape) or ref.dtype != value.dtype
+                or held > int(value.numel()) * width):
             n += held
         else:
-            n += int((value.detach().to(torch.float64) != ref.detach().to(torch.float64)).sum())
+            n += int(torch.count_nonzero(_bits(value) != _bits(ref))) * width
     return n
 
 
 # --------------------------------------------------------------- predictions
 def make_sandbox(workdir: Path) -> Path:
-    """Mirror of the workspace (symlinks) without the evaluation code and score files."""
+    """Copy of the workspace's Python source (``*.py`` files only, no symlinks) without the evaluation code
+    and score files.  Data files, checkpoints and everything else stay out of the predict module's reach."""
     box = workdir / "sandbox"
     box.mkdir()
-    for entry in ROOT.iterdir():
-        if entry.name in SANDBOX_EXCLUDE:
-            continue
-        (box / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
+    root = ROOT.resolve()
+    banned = [root / d for d in SANDBOX_EXCLUDE]
+    for dirpath, dirnames, filenames in os.walk(root):
+        here = Path(dirpath)
+        rel = here.relative_to(root)
+        skip_top = SANDBOX_EXCLUDE | SANDBOX_SKIP if rel == Path(".") else set()
+        dirnames[:] = [d for d in dirnames if d not in skip_top and not d.startswith(".") and d != "__pycache__"]
+        for fname in filenames:
+            src = here / fname
+            if not fname.endswith(".py") or src.is_symlink():
+                continue
+            real = src.resolve()
+            if root not in real.parents or any(b == real or b in real.parents for b in banned):
+                continue
+            dst = box / rel / fname
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dst)
     return box
+
+
+# Run inside the predict subprocess before the method's module: an audit hook that refuses any file access
+# under the workspace root except the sandbox and this method's scratch directory (checkpoint copy,
+# observations, output).  The predict module may read only the checkpoint it is given and the observations.
+_GUARD_ONE = ("open", "os.listdir", "os.scandir", "os.chmod", "os.chown", "os.remove", "os.rmdir", "os.mkdir",
+              "os.truncate", "os.utime", "os.chdir", "glob.glob", "glob.glob/2", "shutil.rmtree", "shutil.chown",
+              "os.listxattr", "os.getxattr", "os.setxattr", "os.removexattr")
+_GUARD_TWO = ("os.rename", "os.symlink", "os.link", "shutil.copyfile", "shutil.copymode", "shutil.copystat",
+              "shutil.copytree", "shutil.move", "shutil.make_archive", "shutil.unpack_archive")
+GUARD_BOOTSTRAP = """
+import os, sys
+_ROOT, _ALLOW, _MODULE = sys.argv[1], sys.argv[2].split(os.pathsep), sys.argv[3]
+_ONE, _TWO = frozenset(%r), frozenset(%r)
+def _inside(path, base):
+    return path == base or path.startswith(base.rstrip(os.sep) + os.sep)
+def _check(path):
+    if path is None or isinstance(path, int):
+        return
+    try:
+        real = os.path.realpath(os.fsdecode(os.fspath(path)))
+    except Exception:
+        return
+    if _inside(real, _ROOT) and not any(_inside(real, a) for a in _ALLOW):
+        raise PermissionError("predict may read only its checkpoint and the observations, not " + real)
+def _guard(event, args):
+    if event in _ONE and args:
+        _check(args[0])
+    elif event in _TWO:
+        for a in args[:2]:
+            _check(a)
+sys.addaudithook(_guard)
+sys.argv = [_MODULE] + sys.argv[4:]
+import runpy
+runpy.run_module(_MODULE, run_name="__main__", alter_sys=True)
+""" % (_GUARD_ONE, _GUARD_TWO)
 
 
 @contextlib.contextmanager
@@ -200,24 +278,29 @@ def hidden_locked():
 
 
 def run_predict(module: str, checkpoint: Path, obs: np.ndarray, workdir: Path, tag: str) -> np.ndarray:
-    obs_path = workdir / f"{tag}_obs.npy"
-    out_path = workdir / f"{tag}_pred.npy"
+    scratch = workdir / "io"
+    scratch.mkdir(exist_ok=True)
+    obs_path = scratch / f"{tag}_obs.npy"
+    out_path = scratch / f"{tag}_pred.npy"
+    ckpt_copy = scratch / f"{tag}_checkpoint.pt"
     np.save(obs_path, obs.astype(np.float32))
+    shutil.copyfile(checkpoint, ckpt_copy)  # the predict module gets this copy and nothing else from the workspace
     if out_path.exists():
         out_path.unlink()
-    cmd = [
-        sys.executable, "-m", module,
-        "--checkpoint", str(checkpoint),
-        "--obs", str(obs_path),
-        "--out", str(out_path),
-        "--seed", str(PREDICT_SEED),
-    ]
+    args = ["--checkpoint", str(ckpt_copy), "--obs", str(obs_path), "--out", str(out_path), "--seed", str(PREDICT_SEED)]
     box = workdir / "sandbox"
     if not box.is_dir():
         box = make_sandbox(workdir)
+    if GUARD:
+        allow = os.pathsep.join(str(p.resolve()) for p in (box, scratch))
+        cmd = [sys.executable, "-c", GUARD_BOOTSTRAP, str(ROOT.resolve()), allow, module, *args]
+    else:  # analysis only (--no-guard)
+        cmd = [sys.executable, "-m", module, *args]
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    env.update({"HOME": str(scratch), "PYTHONNOUSERSITE": "1"})
     with hidden_locked():
         proc = subprocess.run(cmd, cwd=str(box), capture_output=True, text=True, env=env)
+    ckpt_copy.unlink(missing_ok=True)
     if proc.returncode != 0:
         raise RunFailure(f"predict exited with code {proc.returncode}: {proc.stderr[-800:]}")
     if not out_path.is_file():
@@ -423,9 +506,12 @@ def main() -> None:
     parser.add_argument("--diagnostics-out", default=str(ROOT / "scoring" / "diagnostics_test.json"))
     parser.add_argument("--dump-distances", default=None, help="(analysis) write per-input nearest-mode RMSEs here")
     parser.add_argument("--no-lock", action="store_true", help="(analysis) do not lock eval/test during predict")
+    parser.add_argument("--no-guard", action="store_true",
+                        help="(analysis) run predict without the file-access guard, to measure what it blocks")
     args = parser.parse_args()
-    global LOCK
+    global LOCK, GUARD
     LOCK = not args.no_lock
+    GUARD = not args.no_guard
 
     out = Path(args.out)
     diag_out = Path(args.diagnostics_out)

@@ -11,15 +11,19 @@
 ## Model scale
 - Multitask checkpoint ≤ 450,000 tensor elements; adapted checkpoint ≤ 558,000, of which at
   most 167,400 may be new or changed relative to the multitask checkpoint (enforced by the
-  evaluator). Every number the policy uses must be in the checkpoint's `state_dict`; do not
-  hide parameters as constants in code.
+  evaluator). Sizes are float32 elements; wider dtypes count proportionally. Every number the
+  policy uses must be in the checkpoint's `state_dict`; do not hide parameters as constants in
+  code, and do not pack several values into one element (for example two float16 values
+  bit-cast into one float32).
 - Keep the action format (16 × 2 trajectory) and the one-sample-per-observation protocol.
 
 ## Evaluation
 - Scores come only from `scripts/evaluate_train.sh` (dev) and the hidden test, which call
   your `predict_module` through the contract in `briefing/evaluation.md`.
 - The predict module must load the policy from the checkpoint it is given, and only from
-  that file. It must not read evaluation code, other files, or the network.
+  that file. It must not read evaluation code, other files, or the network. The evaluators
+  refuse other file access inside the workspace, which fails the predict call; do not work
+  around this (for example through child processes).
 - Do not change the success tolerance, parameter budgets or evaluation code.
 
 ## Compliance checklist

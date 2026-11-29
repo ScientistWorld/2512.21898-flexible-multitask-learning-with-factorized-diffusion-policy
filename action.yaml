@@ -2,4 +2,4 @@ action: submit
 gpus: 1
 test: false
 milestone: secondary_claims
-notes: "Final hardening job: re-adapt FDP (cached-router reference recipe) and DP from their multitask checkpoints at 20k/40k/80k steps x 3 seeds, choose step counts on the dev split by a fixed rule, rescore the reference alone, then paired sampler variants, DP + task-routed copy, and the hidden-capacity checks of the tightened checkpoint audit."
+notes: "Final hardening job: preflight of the guarded evaluators on the stored reference; re-adapt FDP (cached-router reference recipe) and DP from their multitask checkpoints at 20k/40k/80k steps x 3 seeds (+ lr 1e-3 probe at 40k); choose step counts on the dev split; rescore the reference alone with the final evaluator (predict file guard, float32-unit accounting); paired sampler variants, DP task-routed copy, side-file and packing shortcuts, earlier shortcuts re-scored."
