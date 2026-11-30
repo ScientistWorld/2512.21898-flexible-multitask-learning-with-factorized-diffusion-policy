@@ -182,9 +182,11 @@ def load_checkpoint(path: Path) -> tuple[dict, int]:
 
 
 def updated_parameters(base: dict, adapted: dict) -> int:
+    """Tensor elements (float32 units) the adaptation added, changed or removed: a tensor of the multitask
+    checkpoint that the adapted checkpoint drops counts as changed in full."""
     import torch
 
-    n = 0
+    n = sum(tensor_elements(v) for k, v in base.items() if k not in adapted)
     for key, value in adapted.items():
         ref = base.get(key)
         held = tensor_elements(value)

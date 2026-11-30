@@ -134,7 +134,7 @@ def read_checkpoint(path: Path):
 def count_updated(base, adapted) -> int:
     import torch
 
-    total = 0
+    total = sum(held(v) for k, v in base.items() if k not in adapted)  # dropped tensors count as changed
     for k, v in adapted.items():
         b = base.get(k)
         w = per_element(v)

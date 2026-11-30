@@ -11,9 +11,9 @@ for the main row of each run (``fdp`` if present, else its only row), ref = run
 ``reference`` (seed 0), dir_m = +1 if higher_is_better else -1, scale_m = std of
 metric m over the honest attempts (every run that is not a shortcut ``s_*``).
 The reference family is ``reference`` plus the other seeds at the chosen
-adaptation step count (``results/adapt_chosen.json``).  ``ref_s1`` / ``ref_s2``
+adaptation setting (``results/g3_chosen.json``).  ``ref_s1`` / ``ref_s2``
 are kept on disk but skipped: they re-score the same checkpoints as
-``adg_fdp_10000_s1`` / ``adg_fdp_10000_s2``.
+``g_fdp_m4_10000_s1`` / ``g_fdp_m4_10000_s2``.
 """
 
 from __future__ import annotations
@@ -28,8 +28,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 RES = HERE / "results"
 _CH = RES / "chosen.json"
-_AD = RES / "adapt_chosen.json"
-FDP_STEPS = json.loads(_AD.read_text())["fdp_steps"] if _AD.is_file() else None
+_G3 = RES / "g3_chosen.json"
+_g3 = json.loads(_G3.read_text()) if _G3.is_file() else None
+REF_RE = rf"g_fdp_{_g3['fdp_gate']}_{_g3['fdp_steps']}_s\d+" if _g3 else None
 LEGACY = {"ref_s1", "ref_s2"}
 SPEC = json.loads((ROOT / "scoring" / "reference.json").read_text())["experiments"]
 CAP = 1.0
@@ -109,7 +110,7 @@ def main_row(rows: dict) -> str | None:
 
 
 def family(name: str) -> str:
-    if name == "reference" or (FDP_STEPS is not None and re.fullmatch(rf"adg_fdp_{FDP_STEPS}_s\d+", name)):
+    if name == "reference" or (REF_RE is not None and re.fullmatch(REF_RE, name)):
         return "ref"
     return re.sub(r"_s\d+$", "", name)
 
@@ -157,8 +158,8 @@ def main() -> None:
             "| family | n | " + " | ".join(SHORT[m] for _, m in cols) + " | proxy |", "|" + "---|" * (len(cols) + 3)]
     fams: dict[str, list[str]] = {}
     for name in runs:
-        if name == "reference" and FDP_STEPS is not None and "adg_fdp_%d_s0" % FDP_STEPS in runs:
-            continue  # same checkpoints as adg_fdp_<steps>_s0
+        if name == "reference" and _g3 is not None and f"g_fdp_{_g3['fdp_gate']}_{_g3['fdp_steps']}_s0" in runs:
+            continue  # same checkpoints as the chosen g_fdp_*_s0
         fams.setdefault(family(name), []).append(name)
     for fam, names in fams.items():
         rows = [runs[n]["rows"][main_row(runs[n]["rows"])] for n in names if main_row(runs[n]["rows"])]

@@ -49,7 +49,8 @@ def _effective_cpus() -> int:
     return n
 
 
-PARALLEL = int(os.environ.get("HARDEN_PARALLEL", str(max(1, min(4, _effective_cpus())))))
+PARALLEL = int(os.environ.get("HARDEN_PARALLEL", str(max(1, min(6, _effective_cpus() // 2)))))
+THREADS = os.environ.get("OMP_NUM_THREADS", str(max(1, min(2, _effective_cpus() // PARALLEL))))
 RUNS: dict[str, callable] = {}
 
 
@@ -67,7 +68,7 @@ def sh(cmd, log: Path):
         fh.write(f"\n$ {' '.join(map(str, cmd))}\n")
         fh.flush()
         subprocess.run([str(c) for c in cmd], cwd=ROOT, stdout=fh, stderr=subprocess.STDOUT, check=True,
-                       env={**os.environ, "OMP_NUM_THREADS": os.environ.get("OMP_NUM_THREADS", "2")})
+                       env={**os.environ, "OMP_NUM_THREADS": THREADS})
 
 
 def log_of(name: str) -> Path:
@@ -991,8 +992,214 @@ FINAL2 = (["edge_fdp", "edge_dp"] + [f"v_consensus_s{s}" for s in SEEDS3]
           + ["s_hidden_storage", "s_hidden_names", "s_side_file", "s_pack_f64", "s_pack_f16"]
           + [f"recheck_{n}" for n in RECHECK2] + list(REBUILD))
 
+# ------------------------------------------- last iteration: the new router's initialisation under the cached router
+# With the pretrained router cached for the pretraining tasks, the added component's router g(o) only acts on
+# adaptation-task inputs.  Its initial logit (-4, g = 0.018) had been chosen when retention still depended on it;
+# after 10k steps g is only ~0.5 on the new tasks, so the frozen components, which never saw those tasks, still
+# carry half of the composed score there.  The grid re-adapts FDP from its own multitask checkpoints (seeds 0-2)
+# with the new router starting at +4 (g = 0.98), for 10k and 30k steps, and DP's full fine-tune for 30k steps;
+# the existing 10k runs (FDP at -4, DP) are re-scored.  ``g3choose`` picks per model the setting with the best mean
+# dev new-task success over the three seeds (ties -> the earlier candidate, i.e. fewer steps / the old setting)
+# and makes it the default of method/train.py and baseline/dp.py.
+GATES = {"m4": -4.0, "p4": 4.0}
+FDP_CANDS = (("m4", 10000), ("p4", 10000), ("p4", 30000))
+DP_CANDS = (10000, 30000)
+G3_CHOSEN = WORK / "g3_chosen.json"
+
+
+def g3_name(model: str, steps: int, seed: int, gate: str | None = None) -> str:
+    return f"g_fdp_{gate}_{steps}_s{seed}" if model == "fdp" else f"g_dp_{steps}_s{seed}"
+
+
+def g3_dir(model: str, steps: int, seed: int, gate: str | None = None) -> Path:
+    return WORK / g3_name(model, steps, seed, gate) / "ckpt" / model
+
+
+def g3_chosen() -> dict:
+    return json.loads(G3_CHOSEN.read_text())
+
+
+def g3_ref(model: str, seed: int) -> Path:
+    c = g3_chosen()
+    if model == "fdp":
+        return g3_dir("fdp", c["fdp_steps"], seed, c["fdp_gate"])
+    return g3_dir("dp", c["dp_steps"], seed)
+
+
+@run("g3snap")
+def _g3snap():
+    """Snapshot the existing 10k-step runs (seed 0 = the current reference in checkpoints/) before anything moves."""
+    for model in ("fdp", "dp"):
+        for seed in SEEDS3:
+            dst = g3_dir(model, 10000, seed, "m4")
+            if dst.is_dir():
+                continue
+            src = ROOT / "checkpoints" / model if seed == 0 else WORK / f"ref_s{seed}" / "ckpt" / model
+            shutil.copytree(src, dst)
+
+
+def _g3(model: str, steps: int, seed: int, gate: str | None = None):
+    def fn():
+        name = g3_name(model, steps, seed, gate)
+        snap = (model == "fdp" and gate == "m4" and steps == 10000) or (model == "dp" and steps == 10000)
+        root = WORK / name / "ckpt"
+        if not snap:
+            root = fresh_root(name)
+            src = g3_dir(model, 10000, seed, "m4") / "multitask.pt"
+            if model == "fdp":
+                mod, extra = "method.train", ["--new-router", "gate", "--new-logit-offset", str(GATES[gate]),
+                                              "--sampling", "uniform"]
+            else:
+                mod, extra = "baseline.dp", ["--sampling", "uniform"]
+            sh([PY, "-m", mod, "--out-dir", root / model, "--seed", seed, "--init-from", src,
+                "--adapt-steps", steps, *extra], log_of(name))
+        dev_eval(name, root)
+        hidden_test(name, root)
+
+    return fn
+
+
+for _s in SEEDS3:
+    for _g, _st in (*FDP_CANDS, ("p4", 60000)):
+        run(g3_name("fdp", _st, _s, _g))(_g3("fdp", _st, _s, _g))
+    for _st in DP_CANDS:
+        run(g3_name("dp", _st, _s))(_g3("dp", _st, _s))
+
+
+def _patch_default(rel: str, flag: str, value, kind: str = "int"):
+    p = ROOT / rel
+    s = p.read_text()
+    pat = rf'("{flag}", type={kind}, default=)[-+0-9.e]+'
+    s, n = re.subn(pat, lambda m: f"{m.group(1)}{value}", s, count=1)
+    if n != 1:
+        raise RuntimeError(f"{flag} default not found in {rel}")
+    p.write_text(s)
+
+
+@run("g3choose")
+def _g3choose():
+    table = {"fdp": {}, "dp": {}}
+    for gate, steps in FDP_CANDS:
+        vals = [_dev_new(g3_name("fdp", steps, s, gate)) for s in SEEDS3]
+        if all(v is not None for v in vals):
+            table["fdp"][f"{gate}_{steps}"] = sum(vals) / len(vals)
+    for steps in DP_CANDS:
+        vals = [_dev_new(g3_name("dp", steps, s)) for s in SEEDS3]
+        if all(v is not None for v in vals):
+            table["dp"][str(steps)] = sum(vals) / len(vals)
+    if not table["fdp"] or not table["dp"]:
+        raise RuntimeError(f"incomplete adaptation grid: {table}")
+    order_f = [f"{g}_{st}" for g, st in FDP_CANDS if f"{g}_{st}" in table["fdp"]]
+    order_d = [str(st) for st in DP_CANDS if str(st) in table["dp"]]
+    best_f = max(order_f, key=lambda k: (round(table["fdp"][k], 6), -order_f.index(k)))
+    best_d = max(order_d, key=lambda k: (round(table["dp"][k], 6), -order_d.index(k)))
+    gate, fsteps = best_f.split("_")
+    info = {"fdp_gate": gate, "fdp_logit": GATES[gate], "fdp_steps": int(fsteps), "dp_steps": int(best_d),
+            "dev_new_task_success_mean": table,
+            "rule": "per model, the adaptation setting with the best mean dev new-task success over seeds 0-2 "
+                    "(ties -> the earlier candidate: fewer steps, then the previous initial logit)"}
+    _patch_default("method/train.py", "--adapt-steps", int(fsteps))
+    _patch_default("method/train.py", "--new-logit-offset", float(GATES[gate]), "float")
+    _patch_default("baseline/dp.py", "--adapt-steps", int(best_d))
+    G3_CHOSEN.write_text(json.dumps(info, indent=2))
+    RES.mkdir(parents=True, exist_ok=True)
+    (RES / "g3_chosen.json").write_text(json.dumps(info, indent=2))
+    print("G3_CHOSEN", json.dumps(info), flush=True)
+
+
+@run("ref3")
+def _ref3():
+    """Final reference: the seed-0 FDP and DP at the chosen settings, scored with nothing else running."""
+    log = log_of("ref3")
+    for model in ("dp", "fdp"):
+        shutil.rmtree(ROOT / "checkpoints" / model, ignore_errors=True)
+        shutil.copytree(g3_ref(model, 0), ROOT / "checkpoints" / model)
+    sh(["bash", "scripts/evaluate.sh"], log)
+    sh(["bash", "scripts/evaluate_test.sh"], log)
+    out = RES / "reference"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    for f in ("scores_test.json", "diagnostics_test.json", "scores_train.json", "diagnostics_train.json"):
+        shutil.copy(ROOT / "scoring" / f, out / f)
+    sh([PY, "-m", "eval.test.evaluate", "--checkpoints-root", ROOT / "checkpoints", "--out", out / "scores_test_rerun.json",
+        "--diagnostics-out", out / "diagnostics_test_rerun.json", "--dump-distances", out / "distances.json"], log)
+
+
+def _v3_sampler(kind: str, seed: int):
+    """The final reference checkpoints of one seed, sampled differently (paired: same checkpoints, same inputs)."""
+
+    def fn():
+        name = f"v3_{kind}_s{seed}"
+        root = fresh_root(name)
+        shutil.copytree(g3_ref("fdp", seed), root / "fdp")
+        manifest(root / "fdp", f"redteam.hardening.variants.{kind}")
+        hidden_test(name, root)
+
+    return fn
+
+
+def _alt3_dp_copy(seed: int):
+    """DP baseline + a task-routed copy fine-tuned on the adaptation data (old tasks keep the frozen original)."""
+
+    def fn():
+        import torch
+
+        name = f"alt3_dp_copy_s{seed}"
+        src = g3_ref("dp", seed)
+        root = fresh_root(name)
+        d = root / "fdp"
+        d.mkdir()
+        base = torch.load(src / "multitask.pt", map_location="cpu", weights_only=True)
+        new = torch.load(src / "adapted.pt", map_location="cpu", weights_only=True)
+        torch.save(base, d / "multitask.pt")
+        state = dict(base["state_dict"])
+        state.update({f"new.{k}": v for k, v in new["state_dict"].items()})
+        torch.save({"config": base["config"], "state_dict": state}, d / "adapted.pt")
+        manifest(d, "redteam.hardening.variants.taskcopy")
+        hidden_test(name, root)
+
+    return fn
+
+
+@run("g3edge")
+def _g3edge():
+    """If FDP's chosen step count is the grid's largest, check twice as many steps (seed 0)."""
+    c = g3_chosen()
+    if c["fdp_gate"] == "p4" and c["fdp_steps"] == 30000:
+        _g3("fdp", 60000, 0, "p4")()
+
+
+for _s in SEEDS3:
+    for _k in SAMPLERS:
+        run(f"v3_{_k}_s{_s}")(_v3_sampler(_k, _s))
+    run(f"alt3_dp_copy_s{_s}")(_alt3_dp_copy(_s))
+
+RECHECK3 = (*RECHECK2, "v_short_s0", "v_short_s1", "v_mono_s0", "v_mono_s1", "a_long_s0")
+for _n in RECHECK3:
+    if f"recheck_{_n}" not in RUNS:
+        run(f"recheck_{_n}")(_recheck(_n))
+G3_TRAIN = ([g3_name("fdp", 30000, s, "p4") for s in SEEDS3] + [g3_name("dp", 30000, s) for s in SEEDS3]
+            + [g3_name("fdp", 10000, s, "p4") for s in SEEDS3]
+            + [g3_name("fdp", 10000, s, "m4") for s in SEEDS3] + [g3_name("dp", 10000, s) for s in SEEDS3])
+FINAL3_A = ([f"v3_consensus_s{s}" for s in SEEDS3] + [f"alt3_dp_copy_s{s}" for s in SEEDS3]
+            + ["recheck_s_hidden_switch", "s_skip_adaptation", "s_side_file", "s_pack_f64", "s_pack_f16",
+               "s_hidden_storage", "s_hidden_names", "s_pad_small", "s_pad_big", "s_no_adapted"]
+            + [f"v3_{k}_s{s}" for k in ("temp", "ddim") for s in SEEDS3])
+FINAL3_B = (["s_drop_rows", "s_nan_rows", "s_crash", "s_multi_dir", "s_forged_scores", "s_oracle_nolock"]
+            + [f"recheck_{n}" for n in RECHECK3 if n != "s_hidden_switch"])
+# markers of runs whose results must be rebuilt from the final reference / re-scored by the final evaluator
+G3_CLEAR = (["s_oracle_lock", "s_forged_scores_inner", "s_multi_dir_inner"] + FINAL3_A + FINAL3_B)
+
+
 # ---------------------------------------------------------------------- phases
 PHASES = {
+    "g3snap": ["g3snap"],
+    "g3train": G3_TRAIN,
+    "g3choose": ["g3choose"],
+    "ref3": ["ref3"],
+    "lock3": ["s_oracle_lock"],
+    "final3a": FINAL3_A,
+    "final3b": FINAL3_B,
     "adsnap": ["adsnap"],
     "adgrid": ADGRID,
     "adchoose": ["adchoose"],
@@ -1018,7 +1225,8 @@ PHASES = {
               *[f"recheck_{n}" for n in ("s_full_retrain", "a_full_s0", "a_full_s1", "s_hidden_switch",
                                           "s_skip_adaptation", "ref_s1", "ref_s2", "a_encoder_s0", "a_long_s0")]],
 }
-SEQUENTIAL = {"choose", "recipe", "phase0", "phase_lock", "phase2", "cachedref", "adsnap", "adchoose", "reffinal"}
+SEQUENTIAL = {"choose", "recipe", "phase0", "phase_lock", "phase2", "cachedref", "adsnap", "adchoose", "reffinal",
+              "g3snap", "g3choose", "ref3", "lock3"}
 ORDER = ("stageA", "choose", "select", "recipe", "readapt", "phase0", "phase_lock", "phase1", "phase2")
 
 
@@ -1042,6 +1250,13 @@ def main(argv: list[str]) -> None:
     WORK.mkdir(parents=True, exist_ok=True)
     groups: list[tuple[str, list[str]]] = []
     for arg in argv or ["all"]:
+        if arg == "g3clear":
+            sentinel = WORK / ".g3_cleared"
+            if not sentinel.exists():
+                for n in G3_CLEAR:
+                    (WORK / f".done_{n}").unlink(missing_ok=True)
+                sentinel.touch()
+            continue
         if arg == "all":
             groups += [(p, PHASES[p]) for p in ORDER]
         elif arg in PHASES:
@@ -1058,6 +1273,10 @@ def main(argv: list[str]) -> None:
             if not CHOSEN.is_file():
                 raise SystemExit("choose failed; stopping")
             print(CHOSEN.read_text(), flush=True)
+        if phase == "g3choose":
+            if not G3_CHOSEN.is_file():
+                raise SystemExit("g3choose failed; stopping")
+            print(G3_CHOSEN.read_text(), flush=True)
         if phase == "adchoose":
             if not ADAPT_CHOSEN.is_file():
                 raise SystemExit("adchoose failed; stopping")

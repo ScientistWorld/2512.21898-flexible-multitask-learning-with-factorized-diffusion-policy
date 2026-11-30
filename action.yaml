@@ -1,5 +1,4 @@
 action: submit
-gpus: 1
+gpus: 0
 test: false
-milestone: secondary_claims
-notes: "Final hardening job: preflight of the guarded evaluators on the stored reference; re-adapt FDP (cached-router reference recipe) and DP from their multitask checkpoints at 20k/40k/80k steps x 3 seeds (+ lr 1e-3 probe at 40k); choose step counts on the dev split; rescore the reference alone with the final evaluator (predict file guard, float32-unit accounting); paired sampler variants, DP task-routed copy, side-file and packing shortcuts, earlier shortcuts re-scored."
+notes: "Last hardening job (CPU, resumable): guarded-evaluator preflight on the stored reference; re-adapt FDP (new router initial logit +4 under the cached router, 10k/30k steps) and DP (30k) from their seed 0-2 multitask checkpoints, re-score the existing 10k runs; choose per model on dev; rescore reference alone; paired sampler variants, DP task-routed copy, shortcuts rebuilt/re-scored; rescored tables; validate."
