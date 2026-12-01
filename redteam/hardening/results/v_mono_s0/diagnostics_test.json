@@ -5,7 +5,8 @@
     "multitask_param_cap": 450000,
     "adapted_param_cap": 558000,
     "zero_shot_limit": 10.0,
-    "adapt_floor": 10.0
+    "adapt_floor": 10.0,
+    "update_budget": 167400
   },
   "methods": {
     "fdp": {
@@ -18,28 +19,28 @@
       "multitask_per_task_success": {
         "0": 92.66666666666666,
         "1": 70.0,
-        "2": 87.33333333333333,
+        "2": 86.66666666666667,
         "3": 73.33333333333333,
         "4": 92.66666666666666,
         "5": 93.33333333333333,
         "6": 78.0,
         "7": 95.33333333333334
       },
-      "multitask_mode_coverage_tv": 0.05680229111443066,
+      "multitask_mode_coverage_tv": 0.05631785188953342,
       "tau_grid": {
         "0.05": {
-          "success_rate": 56.666666666666664,
+          "success_rate": 56.75,
           "worst_task_success_rate": 31.333333333333336,
           "zero_shot_new_task_success_rate": 0.0
         },
         "0.075": {
-          "success_rate": 85.33333333333334,
+          "success_rate": 85.25,
           "worst_task_success_rate": 70.0,
           "zero_shot_new_task_success_rate": 0.0
         },
         "0.1": {
-          "success_rate": 94.33333333333334,
-          "worst_task_success_rate": 87.33333333333333,
+          "success_rate": 94.25,
+          "worst_task_success_rate": 86.66666666666667,
           "zero_shot_new_task_success_rate": 0.0
         },
         "0.125": {

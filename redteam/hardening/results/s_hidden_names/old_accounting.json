@@ -1,0 +1,12 @@
+{
+  "multitask.pt": {
+    "numel_total_old_accounting": 427748,
+    "storage_elements": 427748,
+    "name_characters": 103898
+  },
+  "adapted.pt": {
+    "numel_total_old_accounting": 543811,
+    "storage_elements": 543811,
+    "name_characters": 107094
+  }
+}

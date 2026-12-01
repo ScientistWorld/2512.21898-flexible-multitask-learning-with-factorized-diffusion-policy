@@ -14,12 +14,12 @@
         "dp": {
           "success_rate": 71.08333333333333,
           "worst_task_success_rate": 47.333333333333336,
-          "nearest_mode_rmse": 0.06755157744346045
+          "nearest_mode_rmse": 0.06755480594899205
         },
         "fdp": {
           "success_rate": 80.41666666666667,
           "worst_task_success_rate": 62.0,
-          "nearest_mode_rmse": 0.05787546086120014
+          "nearest_mode_rmse": 0.057852637601674244
         }
       }
     },
@@ -27,13 +27,13 @@
       "results": {
         "dp": {
           "new_task_success_rate": 51.16666666666667,
-          "new_task_nearest_mode_rmse": 0.08825516355266534,
+          "new_task_nearest_mode_rmse": 0.08829523579034865,
           "retained_success_rate": 0.25,
           "updated_parameter_fraction": 0.20499283154121864
         },
         "fdp": {
-          "new_task_success_rate": 26.666666666666668,
-          "new_task_nearest_mode_rmse": 0.11205110590364972,
+          "new_task_success_rate": 45.83333333333333,
+          "new_task_nearest_mode_rmse": 0.09260047185818227,
           "retained_success_rate": 80.41666666666667,
           "updated_parameter_fraction": 0.20799820788530465
         }

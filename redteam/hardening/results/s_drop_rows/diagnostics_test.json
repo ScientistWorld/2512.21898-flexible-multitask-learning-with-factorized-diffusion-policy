@@ -5,14 +5,15 @@
     "multitask_param_cap": 450000,
     "adapted_param_cap": 558000,
     "zero_shot_limit": 10.0,
-    "adapt_floor": 10.0
+    "adapt_floor": 10.0,
+    "update_budget": 167400
   },
   "methods": {
     "fdp": {
       "failures": [
         "run failed: prediction shape (1790, 16, 2) != (1800, 16, 2)"
       ],
-      "multitask_parameters": 427661,
+      "multitask_parameters": 427664,
       "failed": true
     }
   }

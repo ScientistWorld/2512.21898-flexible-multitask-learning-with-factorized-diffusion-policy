@@ -1,0 +1,19 @@
+{
+  "_metadata": {
+    "split": "test",
+    "tolerance": 0.075,
+    "multitask_param_cap": 450000,
+    "adapted_param_cap": 558000,
+    "zero_shot_limit": 10.0,
+    "adapt_floor": 10.0,
+    "update_budget": 167400
+  },
+  "methods": {
+    "fdp": {
+      "failures": [
+        "run failed: checkpoint holds more than 65536 characters of names and strings"
+      ],
+      "failed": true
+    }
+  }
+}

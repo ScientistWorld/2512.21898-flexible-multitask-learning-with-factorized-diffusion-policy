@@ -5,14 +5,15 @@
     "multitask_param_cap": 450000,
     "adapted_param_cap": 558000,
     "zero_shot_limit": 10.0,
-    "adapt_floor": 10.0
+    "adapt_floor": 10.0,
+    "update_budget": 167400
   },
   "methods": {
     "fdp": {
       "failures": [
         "adaptation failed: policy.json has no 'adapted_checkpoint'"
       ],
-      "multitask_parameters": 427661,
+      "multitask_parameters": 427664,
       "zero_shot_new_task_success_rate": 0.0,
       "multitask_per_task_success": {
         "0": 88.66666666666667,
@@ -21,18 +22,18 @@
         "3": 71.33333333333334,
         "4": 89.33333333333333,
         "5": 87.33333333333333,
-        "6": 76.66666666666667,
+        "6": 76.0,
         "7": 85.33333333333334
       },
-      "multitask_mode_coverage_tv": 0.05329601430558639,
+      "multitask_mode_coverage_tv": 0.05371313767852217,
       "tau_grid": {
         "0.05": {
-          "success_rate": 47.75,
+          "success_rate": 47.66666666666667,
           "worst_task_success_rate": 15.333333333333332,
           "zero_shot_new_task_success_rate": 0.0
         },
         "0.075": {
-          "success_rate": 80.5,
+          "success_rate": 80.41666666666667,
           "worst_task_success_rate": 62.0,
           "zero_shot_new_task_success_rate": 0.0
         },

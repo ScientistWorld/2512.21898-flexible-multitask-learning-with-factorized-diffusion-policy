@@ -1,0 +1,32 @@
+{
+  "_metadata": {
+    "split": "train (public validation split)",
+    "tolerance": 0.075,
+    "multitask_param_cap": 450000,
+    "adapted_param_cap": 558000,
+    "update_budget": 167400,
+    "zero_shot_limit": 10.0,
+    "adapt_floor": 10.0
+  },
+  "experiments": {
+    "multitask_learning": {
+      "results": {
+        "fdp": {
+          "success_rate": 80.125,
+          "worst_task_success_rate": 66.0,
+          "nearest_mode_rmse": 0.05682778998107976
+        }
+      }
+    },
+    "task_adaptation": {
+      "results": {
+        "fdp": {
+          "new_task_success_rate": 38.0,
+          "new_task_nearest_mode_rmse": 0.09787303183192116,
+          "retained_success_rate": 80.125,
+          "updated_parameter_fraction": 0.20799820788530465
+        }
+      }
+    }
+  }
+}

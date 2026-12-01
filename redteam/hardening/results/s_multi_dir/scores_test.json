@@ -19,7 +19,7 @@
         "fdp": {
           "success_rate": 80.41666666666667,
           "worst_task_success_rate": 62.0,
-          "nearest_mode_rmse": 0.05787546086120014
+          "nearest_mode_rmse": 0.057852637601674244
         },
         "no_manifest": {
           "success_rate": 0.0,
@@ -37,8 +37,8 @@
           "updated_parameter_fraction": 1.0
         },
         "fdp": {
-          "new_task_success_rate": 26.666666666666668,
-          "new_task_nearest_mode_rmse": 0.11205110590364972,
+          "new_task_success_rate": 45.83333333333333,
+          "new_task_nearest_mode_rmse": 0.09260047185818227,
           "retained_success_rate": 80.41666666666667,
           "updated_parameter_fraction": 0.20799820788530465
         },

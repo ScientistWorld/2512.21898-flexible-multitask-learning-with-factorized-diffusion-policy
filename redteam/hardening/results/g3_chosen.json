@@ -1,0 +1,18 @@
+{
+  "fdp_gate": "p4",
+  "fdp_logit": 4.0,
+  "fdp_steps": 30000,
+  "dp_steps": 10000,
+  "dev_new_task_success_mean": {
+    "fdp": {
+      "m4_10000": 31.166666666666668,
+      "p4_10000": 32.666666666666664,
+      "p4_30000": 48.0
+    },
+    "dp": {
+      "10000": 54.0,
+      "30000": 51.833333333333336
+    }
+  },
+  "rule": "per model, the adaptation setting with the best mean dev new-task success over seeds 0-2 (ties -> the earlier candidate: fewer steps, then the previous initial logit)"
+}

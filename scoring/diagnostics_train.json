@@ -27,11 +27,11 @@
     },
     "fdp": {
       "failures": [],
-      "multitask_parameters": 427661,
+      "multitask_parameters": 427664,
       "zero_shot_new_task_success_rate": 0.0,
       "multitask_per_task_success": {
         "0": 83.0,
-        "1": 62.0,
+        "1": 61.0,
         "2": 85.0,
         "3": 76.0,
         "4": 85.0,
@@ -41,13 +41,13 @@
       },
       "adapted_parameters": 543728,
       "updated_parameters": 116063,
-      "measured_retained_success_rate": 79.875,
+      "measured_retained_success_rate": 79.75,
       "measured_updated_parameter_fraction": 0.20799820788530465,
       "new_task_per_task_success": {
-        "8": 42.0,
-        "9": 28.000000000000004,
-        "10": 40.0,
-        "11": 24.0
+        "8": 57.99999999999999,
+        "9": 42.0,
+        "10": 70.0,
+        "11": 50.0
       }
     }
   }

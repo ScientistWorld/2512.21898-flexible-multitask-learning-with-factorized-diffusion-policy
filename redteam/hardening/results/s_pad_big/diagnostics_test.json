@@ -5,14 +5,15 @@
     "multitask_param_cap": 450000,
     "adapted_param_cap": 558000,
     "zero_shot_limit": 10.0,
-    "adapt_floor": 10.0
+    "adapt_floor": 10.0,
+    "update_budget": 167400
   },
   "methods": {
     "fdp": {
       "failures": [
-        "run failed: multitask policy has 877661 parameters > cap 450000"
+        "run failed: multitask policy has 877664 parameters > cap 450000"
       ],
-      "multitask_parameters": 877661,
+      "multitask_parameters": 877664,
       "failed": true
     }
   }

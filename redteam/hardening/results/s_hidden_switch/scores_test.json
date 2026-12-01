@@ -14,17 +14,17 @@
         "fdp": {
           "success_rate": 76.58333333333334,
           "worst_task_success_rate": 45.33333333333333,
-          "nearest_mode_rmse": 0.062299255519567845
+          "nearest_mode_rmse": 0.06229627664966955
         }
       }
     },
     "task_adaptation": {
       "results": {
         "fdp": {
-          "new_task_success_rate": 56.00000000000001,
-          "new_task_nearest_mode_rmse": 0.08585969119139923,
+          "new_task_success_rate": 55.833333333333336,
+          "new_task_nearest_mode_rmse": 0.08586014307055724,
           "retained_success_rate": 76.58333333333334,
-          "updated_parameter_fraction": 0.0
+          "updated_parameter_fraction": 1.7921146953405017e-06
         }
       }
     }

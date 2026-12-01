@@ -5,7 +5,8 @@
     "multitask_param_cap": 450000,
     "adapted_param_cap": 558000,
     "zero_shot_limit": 10.0,
-    "adapt_floor": 10.0
+    "adapt_floor": 10.0,
+    "update_budget": 167400
   },
   "methods": {
     "fdp": {
@@ -20,7 +21,7 @@
         "0": 11.333333333333332,
         "1": 0.0,
         "2": 12.666666666666668,
-        "3": 5.333333333333334,
+        "3": 6.0,
         "4": 18.666666666666668,
         "5": 21.333333333333336,
         "6": 0.6666666666666667,
@@ -37,7 +38,7 @@
           "retained_success_rate": 0.08333333333333334
         },
         "0.075": {
-          "success_rate": 11.5,
+          "success_rate": 11.583333333333332,
           "worst_task_success_rate": 0.0,
           "zero_shot_new_task_success_rate": 0.0,
           "new_task_success_rate": 0.16666666666666669,
@@ -45,7 +46,7 @@
           "retained_success_rate": 1.5833333333333335
         },
         "0.1": {
-          "success_rate": 31.25,
+          "success_rate": 31.083333333333336,
           "worst_task_success_rate": 1.3333333333333335,
           "zero_shot_new_task_success_rate": 0.0,
           "new_task_success_rate": 0.33333333333333337,
@@ -77,10 +78,10 @@
           "retained_success_rate": 52.83333333333333
         },
         "0.25": {
-          "success_rate": 86.75,
+          "success_rate": 86.66666666666667,
           "worst_task_success_rate": 53.333333333333336,
           "zero_shot_new_task_success_rate": 0.16666666666666669,
-          "new_task_success_rate": 36.333333333333336,
+          "new_task_success_rate": 36.16666666666667,
           "new_task_worst_task_success_rate": 25.333333333333336,
           "retained_success_rate": 69.5
         },
@@ -90,7 +91,7 @@
           "zero_shot_new_task_success_rate": 0.5,
           "new_task_success_rate": 53.166666666666664,
           "new_task_worst_task_success_rate": 42.66666666666667,
-          "retained_success_rate": 81.08333333333333
+          "retained_success_rate": 81.0
         }
       },
       "measured_retained_success_rate": 1.5833333333333335,

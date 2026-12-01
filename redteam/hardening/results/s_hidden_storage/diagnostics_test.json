@@ -1,0 +1,20 @@
+{
+  "_metadata": {
+    "split": "test",
+    "tolerance": 0.075,
+    "multitask_param_cap": 450000,
+    "adapted_param_cap": 558000,
+    "zero_shot_limit": 10.0,
+    "adapt_floor": 10.0,
+    "update_budget": 167400
+  },
+  "methods": {
+    "fdp": {
+      "failures": [
+        "run failed: multitask policy has 2427664 parameters > cap 450000"
+      ],
+      "multitask_parameters": 2427664,
+      "failed": true
+    }
+  }
+}

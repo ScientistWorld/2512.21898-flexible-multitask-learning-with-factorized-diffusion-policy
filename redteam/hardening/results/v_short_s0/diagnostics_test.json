@@ -5,7 +5,8 @@
     "multitask_param_cap": 450000,
     "adapted_param_cap": 558000,
     "zero_shot_limit": 10.0,
-    "adapt_floor": 10.0
+    "adapt_floor": 10.0,
+    "update_budget": 167400
   },
   "methods": {
     "fdp": {
@@ -19,14 +20,14 @@
       "multitask_per_task_success": {
         "0": 6.666666666666667,
         "1": 0.0,
-        "2": 12.0,
+        "2": 12.666666666666668,
         "3": 2.0,
         "4": 8.0,
         "5": 4.666666666666667,
         "6": 0.0,
         "7": 7.333333333333333
       },
-      "multitask_mode_coverage_tv": 0.4247665063159548,
+      "multitask_mode_coverage_tv": 0.42609154129352894,
       "tau_grid": {
         "0.05": {
           "success_rate": 0.5833333333333334,
@@ -37,7 +38,7 @@
           "retained_success_rate": 0.08333333333333334
         },
         "0.075": {
-          "success_rate": 5.083333333333333,
+          "success_rate": 5.166666666666667,
           "worst_task_success_rate": 0.0,
           "zero_shot_new_task_success_rate": 0.0,
           "new_task_success_rate": 0.33333333333333337,
@@ -45,10 +46,10 @@
           "retained_success_rate": 0.5
         },
         "0.1": {
-          "success_rate": 18.25,
+          "success_rate": 18.333333333333332,
           "worst_task_success_rate": 0.0,
           "zero_shot_new_task_success_rate": 0.0,
-          "new_task_success_rate": 3.166666666666667,
+          "new_task_success_rate": 3.0,
           "new_task_worst_task_success_rate": 0.6666666666666667,
           "retained_success_rate": 2.4166666666666665
         },
@@ -56,12 +57,12 @@
           "success_rate": 34.08333333333333,
           "worst_task_success_rate": 2.0,
           "zero_shot_new_task_success_rate": 0.0,
-          "new_task_success_rate": 8.666666666666668,
+          "new_task_success_rate": 8.833333333333334,
           "new_task_worst_task_success_rate": 2.666666666666667,
           "retained_success_rate": 7.5
         },
         "0.15": {
-          "success_rate": 47.75,
+          "success_rate": 47.583333333333336,
           "worst_task_success_rate": 5.333333333333334,
           "zero_shot_new_task_success_rate": 0.0,
           "new_task_success_rate": 17.5,
@@ -69,26 +70,26 @@
           "retained_success_rate": 14.333333333333334
         },
         "0.2": {
-          "success_rate": 68.83333333333333,
+          "success_rate": 68.91666666666667,
           "worst_task_success_rate": 22.666666666666664,
           "zero_shot_new_task_success_rate": 0.0,
           "new_task_success_rate": 38.5,
           "new_task_worst_task_success_rate": 17.333333333333336,
-          "retained_success_rate": 33.08333333333333
+          "retained_success_rate": 32.916666666666664
         },
         "0.25": {
-          "success_rate": 80.08333333333333,
+          "success_rate": 80.16666666666666,
           "worst_task_success_rate": 44.666666666666664,
           "zero_shot_new_task_success_rate": 0.16666666666666669,
           "new_task_success_rate": 57.49999999999999,
           "new_task_worst_task_success_rate": 38.0,
-          "retained_success_rate": 52.33333333333333
+          "retained_success_rate": 52.416666666666664
         },
         "0.3": {
           "success_rate": 87.75,
           "worst_task_success_rate": 62.66666666666667,
           "zero_shot_new_task_success_rate": 0.5,
-          "new_task_success_rate": 72.33333333333334,
+          "new_task_success_rate": 72.16666666666667,
           "new_task_worst_task_success_rate": 55.333333333333336,
           "retained_success_rate": 68.0
         }

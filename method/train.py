@@ -76,7 +76,7 @@ def main() -> None:
     parser.add_argument("--components", type=int, default=4)
     parser.add_argument("--down-dims", type=int, nargs="+", default=[16, 32])
     parser.add_argument("--pretrain-steps", type=int, default=40000)
-    parser.add_argument("--adapt-steps", type=int, default=10000)
+    parser.add_argument("--adapt-steps", type=int, default=30000)
     parser.add_argument("--lr", type=float, default=5e-4)
     parser.add_argument("--adapt-lr", type=float, default=3e-4)
     parser.add_argument("--batch-size", type=int, default=256)
@@ -85,7 +85,7 @@ def main() -> None:
     parser.add_argument("--new-router", default="gate", choices=["gate", "shared"],
                         help="gate: keep the trained router frozen and give the added component its own router; "
                              "shared: extend the trained router with one more output and retrain it")
-    parser.add_argument("--new-logit-offset", type=float, default=-4.0,
+    parser.add_argument("--new-logit-offset", type=float, default=4.0,
                         help="initial logit of the added component (gate) or its offset from the source (shared)")
     parser.add_argument("--gate-input-dims", type=int, default=0,
                         help="inputs of the new router: 0 = whole observation, k = its first k dims")

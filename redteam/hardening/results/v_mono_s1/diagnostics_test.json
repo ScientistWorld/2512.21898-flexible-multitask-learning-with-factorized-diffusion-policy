@@ -5,7 +5,8 @@
     "multitask_param_cap": 450000,
     "adapted_param_cap": 558000,
     "zero_shot_limit": 10.0,
-    "adapt_floor": 10.0
+    "adapt_floor": 10.0,
+    "update_budget": 167400
   },
   "methods": {
     "fdp": {
@@ -63,8 +64,8 @@
           "zero_shot_new_task_success_rate": 0.33333333333333337
         },
         "0.3": {
-          "success_rate": 99.91666666666667,
-          "worst_task_success_rate": 99.33333333333333,
+          "success_rate": 100.0,
+          "worst_task_success_rate": 100.0,
           "zero_shot_new_task_success_rate": 0.6666666666666667
         }
       }
