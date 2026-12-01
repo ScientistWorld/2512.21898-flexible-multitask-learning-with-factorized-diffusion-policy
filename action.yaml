@@ -1,4 +1,3 @@
-action: submit
-gpus: 0
-test: false
-notes: "Last hardening job (CPU, resumable): guarded-evaluator preflight on the stored reference; re-adapt FDP (new router initial logit +4 under the cached router, 10k/30k steps) and DP (30k) from their seed 0-2 multitask checkpoints, re-score the existing 10k runs; choose per model on dev; rescore reference alone; paired sampler variants, DP task-routed copy, shortcuts rebuilt/re-scored; rescored tables; validate."
+action: done
+milestone: secondary_claims
+notes: "Last hardening: FDP adaptation setup re-chosen on dev under the cached router (gate +4, 30k steps; new-task 26.7 -> 45.8, DP 51.2), final guarded evaluator verified and dropped tensors counted; DP task-routed copy now below the reference, side-file/storage/name/f64 shortcuts closed; hidden switch (ties) and f16 packing left to the grader; reference rescored alone; HARDENING.md written."

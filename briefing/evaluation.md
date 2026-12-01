@@ -54,13 +54,13 @@ Any valid mode counts.
 - `new_task_nearest_mode_rmse` (lower is better)
 - `retained_success_rate` (%, on hidden inputs of the pretraining tasks; higher is better)
 - `updated_parameter_fraction`: tensor elements of the adapted checkpoint that are new or
-  differ from the multitask checkpoint, divided by the fixed adapted-policy budget of 558,000
-  (lower is better)
+  differ from the multitask checkpoint (plus those of multitask tensors the adapted checkpoint
+  drops), divided by the fixed adapted-policy budget of 558,000 (lower is better)
 
 ## Constraints (violations score the run as failed)
 
 - Multitask checkpoint: at most 450,000 tensor elements. Adapted checkpoint: at most 558,000.
-- Adaptation may change or add at most 167,400 tensor elements (30% of the adapted budget);
+- Adaptation may change, add or drop at most 167,400 tensor elements (30% of the adapted budget);
   more fails the adaptation.
 - The multitask policy must not already solve the adaptation tasks: its success on them must be
   at most 10%. It must be trained on the pretraining tasks only.

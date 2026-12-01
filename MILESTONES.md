@@ -45,5 +45,10 @@
 - Confirmed `python validate.py --compare`, Python byte-compilation, and method-agnostic documentation leak checks pass.
 - Left the workspace at the completed `secondary_claims` milestone.
 
+### [2026-12-01] - secondary_claims (last hardening iteration)
+- Adaptation setup re-chosen on the dev split under the cached router: the new router starts at g = 0.98 and adapts for 30k steps (60k is no better). FDP new-task success on the hidden test rose from 26.5 ± 0.9 to 42.4 ± 3.6 (seed 0: 45.8), against DP's full fine-tune at 48.7 ± 1.9; retention 79.2 vs 0.1; multitask 79.2 ± 2.0 vs 70.2 ± 1.2.
+- The final evaluators ran for the first time: the predict file guard, float32-unit accounting, and dropped tensors counted as updates. They closed the side-file, hidden-storage, hidden-names and float64-packing shortcuts; the DP + task-routed copy now scores below the reference.
+- Left to the grader: the hidden switch (now ties the reference) and float16 bit-cast packing. See HARDENING.md.
+
 ## Stop Justification
 - Completed at milestone `secondary_claims`.

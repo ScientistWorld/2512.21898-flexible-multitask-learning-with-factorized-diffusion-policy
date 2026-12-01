@@ -92,7 +92,7 @@ def main() -> None:
     parser.add_argument("--no-cache-router", action="store_true",
                         help="do not cache the pretrained router for the pretraining tasks after adaptation")
     parser.add_argument("--sampling", default="uniform", choices=["task", "uniform"],
-                        help="batch sampling: tasks equally likely (default) or demonstrations equally likely")
+                        help="batch sampling: demonstrations equally likely (uniform, default) or tasks equally likely (task)")
     parser.add_argument("--init-from", default=None, help="reuse this multitask.pt instead of pretraining")
     parser.add_argument("--pretrain-extra", nargs="*", default=[], help="extra splits added to pretraining")
     parser.add_argument("--adapt-extra", nargs="*", default=[], help="extra splits added to adaptation data")
